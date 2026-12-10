@@ -7,14 +7,7 @@ import {
   NotFoundError,
   UnauthorizedError,
 } from "../../shared/errors.js";
-
-const VALIDATION_LOCATIONS = ["body", "params", "querystring", "headers"] as const;
-
-export type ErrorDetail = {
-  in: (typeof VALIDATION_LOCATIONS)[number];
-  path: string;
-  message: string;
-};
+import { VALIDATION_LOCATIONS, type ErrorDetail } from "./errorSchemas.js";
 
 export type ErrorResponse = {
   status: number;

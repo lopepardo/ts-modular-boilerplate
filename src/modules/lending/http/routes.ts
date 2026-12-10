@@ -1,6 +1,7 @@
 import type { FastifyPluginAsync } from "fastify";
 import type { ZodTypeProvider } from "fastify-type-provider-zod";
 
+import { errorResponse } from "../../../platform/http/errorSchemas.js";
 import type { Clock } from "../../../shared/clock.js";
 import type { LendingUseCases } from "../application/lendingUseCases.js";
 import { presentLoan } from "./presenters.js";
@@ -26,8 +27,22 @@ export const loanRoutes = ({
       "/",
       {
         schema: {
+          tags: ["Loans"],
+          summary: "Borrow a Book",
+          description:
+            "A Member borrows a Book. The Loan is `active` and its `dueDate` is 14 days after `borrowedAt`. A Book has at most one `active` Loan; a Member has at most 3 `active` Loans (returned ones do not count) and cannot borrow while any of their active Loans is Overdue. One active Loan per Book and the Member limit hold under concurrent requests; the check that the Book is not Retired does not.",
           body: NewLoanSchema,
-          response: { 201: LoanResponseSchema },
+          response: {
+            201: LoanResponseSchema,
+            400: errorResponse("VALIDATION_ERROR"),
+            404: errorResponse("BOOK_NOT_FOUND"),
+            409: errorResponse(
+              "BOOK_RETIRED",
+              "BOOK_ALREADY_LOANED",
+              "LOAN_LIMIT_REACHED",
+              "MEMBER_HAS_OVERDUE_LOANS",
+            ),
+          },
         },
       },
       async (request, reply) => {
@@ -41,8 +56,17 @@ export const loanRoutes = ({
       "/:id/return",
       {
         schema: {
+          tags: ["Loans"],
+          summary: "Return a Loan",
+          description:
+            "The Loan moves from `active` to `returned`, with no way back. It can be returned even if its Book was Retired after it was borrowed.",
           params: LoanParamsSchema,
-          response: { 200: LoanResponseSchema },
+          response: {
+            200: LoanResponseSchema,
+            400: errorResponse("VALIDATION_ERROR"),
+            404: errorResponse("LOAN_NOT_FOUND"),
+            409: errorResponse("LOAN_ALREADY_RETURNED"),
+          },
         },
       },
       async (request, reply) => {
@@ -56,8 +80,12 @@ export const loanRoutes = ({
       "/",
       {
         schema: {
+          tags: ["Loans"],
+          summary: "List Loans",
+          description:
+            "Filters combine with AND. Ordered by `borrowedAt`, then `id`. Not paginated yet: returns every matching row.",
           querystring: LoanQuerySchema,
-          response: { 200: LoanListResponseSchema },
+          response: { 200: LoanListResponseSchema, 400: errorResponse("VALIDATION_ERROR") },
         },
       },
       async (request, reply) => {
@@ -76,8 +104,14 @@ export const loanRoutes = ({
       "/:id",
       {
         schema: {
+          tags: ["Loans"],
+          summary: "View a Loan",
           params: LoanParamsSchema,
-          response: { 200: LoanResponseSchema },
+          response: {
+            200: LoanResponseSchema,
+            400: errorResponse("VALIDATION_ERROR"),
+            404: errorResponse("LOAN_NOT_FOUND"),
+          },
         },
       },
       async (request, reply) => {

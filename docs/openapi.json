@@ -1,0 +1,1686 @@
+{
+  "openapi": "3.0.3",
+  "info": {
+    "title": "Library API",
+    "version": "1.0.0"
+  },
+  "components": {
+    "schemas": {}
+  },
+  "paths": {
+    "/health": {
+      "get": {
+        "summary": "Liveness check",
+        "tags": [
+          "Health"
+        ],
+        "responses": {
+          "200": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "status": {
+                      "type": "string",
+                      "enum": [
+                        "ok"
+                      ]
+                    }
+                  },
+                  "required": [
+                    "status"
+                  ],
+                  "additionalProperties": false
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/books/": {
+      "post": {
+        "summary": "Register a Book",
+        "tags": [
+          "Books"
+        ],
+        "description": "Every call creates a new Book, even with an ISBN that is already registered.",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "title": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 200
+                  },
+                  "author": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 200
+                  },
+                  "isbn": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 32
+                  }
+                },
+                "required": [
+                  "title",
+                  "author",
+                  "isbn"
+                ]
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "id": {
+                      "type": "string"
+                    },
+                    "title": {
+                      "type": "string"
+                    },
+                    "author": {
+                      "type": "string"
+                    },
+                    "isbn": {
+                      "type": "string"
+                    },
+                    "retired": {
+                      "type": "boolean"
+                    }
+                  },
+                  "required": [
+                    "id",
+                    "title",
+                    "author",
+                    "isbn",
+                    "retired"
+                  ],
+                  "additionalProperties": false
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Error `code`: VALIDATION_ERROR.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "error": {
+                      "type": "object",
+                      "properties": {
+                        "code": {
+                          "type": "string"
+                        },
+                        "message": {
+                          "type": "string"
+                        },
+                        "details": {
+                          "description": "Only on `VALIDATION_ERROR`.",
+                          "type": "array",
+                          "items": {
+                            "type": "object",
+                            "properties": {
+                              "in": {
+                                "type": "string",
+                                "enum": [
+                                  "body",
+                                  "params",
+                                  "querystring",
+                                  "headers"
+                                ],
+                                "description": "Where the invalid value was sent."
+                              },
+                              "path": {
+                                "type": "string",
+                                "description": "Dotted field path; empty when the whole `in` value is invalid (e.g. a body array)."
+                              },
+                              "message": {
+                                "type": "string"
+                              }
+                            },
+                            "required": [
+                              "in",
+                              "path",
+                              "message"
+                            ],
+                            "additionalProperties": false
+                          }
+                        },
+                        "traceId": {
+                          "type": "string"
+                        }
+                      },
+                      "required": [
+                        "code",
+                        "message",
+                        "traceId"
+                      ],
+                      "additionalProperties": false
+                    }
+                  },
+                  "required": [
+                    "error"
+                  ],
+                  "additionalProperties": false,
+                  "description": "Error `code`: VALIDATION_ERROR."
+                }
+              }
+            }
+          }
+        }
+      },
+      "get": {
+        "summary": "List Books",
+        "tags": [
+          "Books"
+        ],
+        "description": "Filters combine with AND. Ordered by `title`, then `id`. Not paginated yet: returns every matching row.",
+        "parameters": [
+          {
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 200
+            },
+            "in": "query",
+            "name": "title",
+            "required": false,
+            "description": "Part of the title, case-insensitive."
+          },
+          {
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 200
+            },
+            "in": "query",
+            "name": "author",
+            "required": false,
+            "description": "Part of the author, case-insensitive."
+          },
+          {
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 32
+            },
+            "in": "query",
+            "name": "isbn",
+            "required": false,
+            "description": "Exactly this ISBN."
+          },
+          {
+            "schema": {
+              "type": "string",
+              "enum": [
+                "true",
+                "false"
+              ]
+            },
+            "in": "query",
+            "name": "retired",
+            "required": false,
+            "description": "`true` for Retired Books only, `false` for the others."
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "type": "object",
+                    "properties": {
+                      "id": {
+                        "type": "string"
+                      },
+                      "title": {
+                        "type": "string"
+                      },
+                      "author": {
+                        "type": "string"
+                      },
+                      "isbn": {
+                        "type": "string"
+                      },
+                      "retired": {
+                        "type": "boolean"
+                      }
+                    },
+                    "required": [
+                      "id",
+                      "title",
+                      "author",
+                      "isbn",
+                      "retired"
+                    ],
+                    "additionalProperties": false
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Error `code`: VALIDATION_ERROR.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "error": {
+                      "type": "object",
+                      "properties": {
+                        "code": {
+                          "type": "string"
+                        },
+                        "message": {
+                          "type": "string"
+                        },
+                        "details": {
+                          "description": "Only on `VALIDATION_ERROR`.",
+                          "type": "array",
+                          "items": {
+                            "type": "object",
+                            "properties": {
+                              "in": {
+                                "type": "string",
+                                "enum": [
+                                  "body",
+                                  "params",
+                                  "querystring",
+                                  "headers"
+                                ],
+                                "description": "Where the invalid value was sent."
+                              },
+                              "path": {
+                                "type": "string",
+                                "description": "Dotted field path; empty when the whole `in` value is invalid (e.g. a body array)."
+                              },
+                              "message": {
+                                "type": "string"
+                              }
+                            },
+                            "required": [
+                              "in",
+                              "path",
+                              "message"
+                            ],
+                            "additionalProperties": false
+                          }
+                        },
+                        "traceId": {
+                          "type": "string"
+                        }
+                      },
+                      "required": [
+                        "code",
+                        "message",
+                        "traceId"
+                      ],
+                      "additionalProperties": false
+                    }
+                  },
+                  "required": [
+                    "error"
+                  ],
+                  "additionalProperties": false,
+                  "description": "Error `code`: VALIDATION_ERROR."
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/books/{id}": {
+      "get": {
+        "summary": "View a Book",
+        "tags": [
+          "Books"
+        ],
+        "parameters": [
+          {
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+            },
+            "in": "path",
+            "name": "id",
+            "required": true
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "id": {
+                      "type": "string"
+                    },
+                    "title": {
+                      "type": "string"
+                    },
+                    "author": {
+                      "type": "string"
+                    },
+                    "isbn": {
+                      "type": "string"
+                    },
+                    "retired": {
+                      "type": "boolean"
+                    }
+                  },
+                  "required": [
+                    "id",
+                    "title",
+                    "author",
+                    "isbn",
+                    "retired"
+                  ],
+                  "additionalProperties": false
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Error `code`: VALIDATION_ERROR.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "error": {
+                      "type": "object",
+                      "properties": {
+                        "code": {
+                          "type": "string"
+                        },
+                        "message": {
+                          "type": "string"
+                        },
+                        "details": {
+                          "description": "Only on `VALIDATION_ERROR`.",
+                          "type": "array",
+                          "items": {
+                            "type": "object",
+                            "properties": {
+                              "in": {
+                                "type": "string",
+                                "enum": [
+                                  "body",
+                                  "params",
+                                  "querystring",
+                                  "headers"
+                                ],
+                                "description": "Where the invalid value was sent."
+                              },
+                              "path": {
+                                "type": "string",
+                                "description": "Dotted field path; empty when the whole `in` value is invalid (e.g. a body array)."
+                              },
+                              "message": {
+                                "type": "string"
+                              }
+                            },
+                            "required": [
+                              "in",
+                              "path",
+                              "message"
+                            ],
+                            "additionalProperties": false
+                          }
+                        },
+                        "traceId": {
+                          "type": "string"
+                        }
+                      },
+                      "required": [
+                        "code",
+                        "message",
+                        "traceId"
+                      ],
+                      "additionalProperties": false
+                    }
+                  },
+                  "required": [
+                    "error"
+                  ],
+                  "additionalProperties": false,
+                  "description": "Error `code`: VALIDATION_ERROR."
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Error `code`: BOOK_NOT_FOUND.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "error": {
+                      "type": "object",
+                      "properties": {
+                        "code": {
+                          "type": "string"
+                        },
+                        "message": {
+                          "type": "string"
+                        },
+                        "details": {
+                          "description": "Only on `VALIDATION_ERROR`.",
+                          "type": "array",
+                          "items": {
+                            "type": "object",
+                            "properties": {
+                              "in": {
+                                "type": "string",
+                                "enum": [
+                                  "body",
+                                  "params",
+                                  "querystring",
+                                  "headers"
+                                ],
+                                "description": "Where the invalid value was sent."
+                              },
+                              "path": {
+                                "type": "string",
+                                "description": "Dotted field path; empty when the whole `in` value is invalid (e.g. a body array)."
+                              },
+                              "message": {
+                                "type": "string"
+                              }
+                            },
+                            "required": [
+                              "in",
+                              "path",
+                              "message"
+                            ],
+                            "additionalProperties": false
+                          }
+                        },
+                        "traceId": {
+                          "type": "string"
+                        }
+                      },
+                      "required": [
+                        "code",
+                        "message",
+                        "traceId"
+                      ],
+                      "additionalProperties": false
+                    }
+                  },
+                  "required": [
+                    "error"
+                  ],
+                  "additionalProperties": false,
+                  "description": "Error `code`: BOOK_NOT_FOUND."
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/books/{id}/retire": {
+      "post": {
+        "summary": "Retire a Book",
+        "tags": [
+          "Books"
+        ],
+        "description": "Takes the Book out of circulation. It stays in the catalog and can still be viewed: Books are never deleted. Idempotent: retiring a Book that is already Retired succeeds and changes nothing.",
+        "parameters": [
+          {
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+            },
+            "in": "path",
+            "name": "id",
+            "required": true
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "id": {
+                      "type": "string"
+                    },
+                    "title": {
+                      "type": "string"
+                    },
+                    "author": {
+                      "type": "string"
+                    },
+                    "isbn": {
+                      "type": "string"
+                    },
+                    "retired": {
+                      "type": "boolean"
+                    }
+                  },
+                  "required": [
+                    "id",
+                    "title",
+                    "author",
+                    "isbn",
+                    "retired"
+                  ],
+                  "additionalProperties": false
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Error `code`: VALIDATION_ERROR.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "error": {
+                      "type": "object",
+                      "properties": {
+                        "code": {
+                          "type": "string"
+                        },
+                        "message": {
+                          "type": "string"
+                        },
+                        "details": {
+                          "description": "Only on `VALIDATION_ERROR`.",
+                          "type": "array",
+                          "items": {
+                            "type": "object",
+                            "properties": {
+                              "in": {
+                                "type": "string",
+                                "enum": [
+                                  "body",
+                                  "params",
+                                  "querystring",
+                                  "headers"
+                                ],
+                                "description": "Where the invalid value was sent."
+                              },
+                              "path": {
+                                "type": "string",
+                                "description": "Dotted field path; empty when the whole `in` value is invalid (e.g. a body array)."
+                              },
+                              "message": {
+                                "type": "string"
+                              }
+                            },
+                            "required": [
+                              "in",
+                              "path",
+                              "message"
+                            ],
+                            "additionalProperties": false
+                          }
+                        },
+                        "traceId": {
+                          "type": "string"
+                        }
+                      },
+                      "required": [
+                        "code",
+                        "message",
+                        "traceId"
+                      ],
+                      "additionalProperties": false
+                    }
+                  },
+                  "required": [
+                    "error"
+                  ],
+                  "additionalProperties": false,
+                  "description": "Error `code`: VALIDATION_ERROR."
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Error `code`: BOOK_NOT_FOUND.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "error": {
+                      "type": "object",
+                      "properties": {
+                        "code": {
+                          "type": "string"
+                        },
+                        "message": {
+                          "type": "string"
+                        },
+                        "details": {
+                          "description": "Only on `VALIDATION_ERROR`.",
+                          "type": "array",
+                          "items": {
+                            "type": "object",
+                            "properties": {
+                              "in": {
+                                "type": "string",
+                                "enum": [
+                                  "body",
+                                  "params",
+                                  "querystring",
+                                  "headers"
+                                ],
+                                "description": "Where the invalid value was sent."
+                              },
+                              "path": {
+                                "type": "string",
+                                "description": "Dotted field path; empty when the whole `in` value is invalid (e.g. a body array)."
+                              },
+                              "message": {
+                                "type": "string"
+                              }
+                            },
+                            "required": [
+                              "in",
+                              "path",
+                              "message"
+                            ],
+                            "additionalProperties": false
+                          }
+                        },
+                        "traceId": {
+                          "type": "string"
+                        }
+                      },
+                      "required": [
+                        "code",
+                        "message",
+                        "traceId"
+                      ],
+                      "additionalProperties": false
+                    }
+                  },
+                  "required": [
+                    "error"
+                  ],
+                  "additionalProperties": false,
+                  "description": "Error `code`: BOOK_NOT_FOUND."
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/loans/": {
+      "post": {
+        "summary": "Borrow a Book",
+        "tags": [
+          "Loans"
+        ],
+        "description": "A Member borrows a Book. The Loan is `active` and its `dueDate` is 14 days after `borrowedAt`. A Book has at most one `active` Loan; a Member has at most 3 `active` Loans (returned ones do not count) and cannot borrow while any of their active Loans is Overdue. One active Loan per Book and the Member limit hold under concurrent requests; the check that the Book is not Retired does not.",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "memberId": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 200,
+                    "description": "Opaque external id of the Member; not validated against any registry."
+                  },
+                  "bookId": {
+                    "type": "string",
+                    "format": "uuid",
+                    "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                  }
+                },
+                "required": [
+                  "memberId",
+                  "bookId"
+                ]
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "id": {
+                      "type": "string"
+                    },
+                    "bookId": {
+                      "type": "string"
+                    },
+                    "memberId": {
+                      "type": "string"
+                    },
+                    "status": {
+                      "type": "string",
+                      "enum": [
+                        "active",
+                        "returned"
+                      ]
+                    },
+                    "overdue": {
+                      "type": "boolean",
+                      "description": "`true` only for an `active` Loan whose `dueDate` has passed; computed on read from the clock, never stored."
+                    },
+                    "borrowedAt": {
+                      "type": "string",
+                      "description": "ISO 8601, UTC, millisecond precision."
+                    },
+                    "dueDate": {
+                      "type": "string",
+                      "description": "ISO 8601, UTC, millisecond precision."
+                    }
+                  },
+                  "required": [
+                    "id",
+                    "bookId",
+                    "memberId",
+                    "status",
+                    "overdue",
+                    "borrowedAt",
+                    "dueDate"
+                  ],
+                  "additionalProperties": false
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Error `code`: VALIDATION_ERROR.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "error": {
+                      "type": "object",
+                      "properties": {
+                        "code": {
+                          "type": "string"
+                        },
+                        "message": {
+                          "type": "string"
+                        },
+                        "details": {
+                          "description": "Only on `VALIDATION_ERROR`.",
+                          "type": "array",
+                          "items": {
+                            "type": "object",
+                            "properties": {
+                              "in": {
+                                "type": "string",
+                                "enum": [
+                                  "body",
+                                  "params",
+                                  "querystring",
+                                  "headers"
+                                ],
+                                "description": "Where the invalid value was sent."
+                              },
+                              "path": {
+                                "type": "string",
+                                "description": "Dotted field path; empty when the whole `in` value is invalid (e.g. a body array)."
+                              },
+                              "message": {
+                                "type": "string"
+                              }
+                            },
+                            "required": [
+                              "in",
+                              "path",
+                              "message"
+                            ],
+                            "additionalProperties": false
+                          }
+                        },
+                        "traceId": {
+                          "type": "string"
+                        }
+                      },
+                      "required": [
+                        "code",
+                        "message",
+                        "traceId"
+                      ],
+                      "additionalProperties": false
+                    }
+                  },
+                  "required": [
+                    "error"
+                  ],
+                  "additionalProperties": false,
+                  "description": "Error `code`: VALIDATION_ERROR."
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Error `code`: BOOK_NOT_FOUND.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "error": {
+                      "type": "object",
+                      "properties": {
+                        "code": {
+                          "type": "string"
+                        },
+                        "message": {
+                          "type": "string"
+                        },
+                        "details": {
+                          "description": "Only on `VALIDATION_ERROR`.",
+                          "type": "array",
+                          "items": {
+                            "type": "object",
+                            "properties": {
+                              "in": {
+                                "type": "string",
+                                "enum": [
+                                  "body",
+                                  "params",
+                                  "querystring",
+                                  "headers"
+                                ],
+                                "description": "Where the invalid value was sent."
+                              },
+                              "path": {
+                                "type": "string",
+                                "description": "Dotted field path; empty when the whole `in` value is invalid (e.g. a body array)."
+                              },
+                              "message": {
+                                "type": "string"
+                              }
+                            },
+                            "required": [
+                              "in",
+                              "path",
+                              "message"
+                            ],
+                            "additionalProperties": false
+                          }
+                        },
+                        "traceId": {
+                          "type": "string"
+                        }
+                      },
+                      "required": [
+                        "code",
+                        "message",
+                        "traceId"
+                      ],
+                      "additionalProperties": false
+                    }
+                  },
+                  "required": [
+                    "error"
+                  ],
+                  "additionalProperties": false,
+                  "description": "Error `code`: BOOK_NOT_FOUND."
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Error `code`: BOOK_RETIRED, BOOK_ALREADY_LOANED, LOAN_LIMIT_REACHED, MEMBER_HAS_OVERDUE_LOANS.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "error": {
+                      "type": "object",
+                      "properties": {
+                        "code": {
+                          "type": "string"
+                        },
+                        "message": {
+                          "type": "string"
+                        },
+                        "details": {
+                          "description": "Only on `VALIDATION_ERROR`.",
+                          "type": "array",
+                          "items": {
+                            "type": "object",
+                            "properties": {
+                              "in": {
+                                "type": "string",
+                                "enum": [
+                                  "body",
+                                  "params",
+                                  "querystring",
+                                  "headers"
+                                ],
+                                "description": "Where the invalid value was sent."
+                              },
+                              "path": {
+                                "type": "string",
+                                "description": "Dotted field path; empty when the whole `in` value is invalid (e.g. a body array)."
+                              },
+                              "message": {
+                                "type": "string"
+                              }
+                            },
+                            "required": [
+                              "in",
+                              "path",
+                              "message"
+                            ],
+                            "additionalProperties": false
+                          }
+                        },
+                        "traceId": {
+                          "type": "string"
+                        }
+                      },
+                      "required": [
+                        "code",
+                        "message",
+                        "traceId"
+                      ],
+                      "additionalProperties": false
+                    }
+                  },
+                  "required": [
+                    "error"
+                  ],
+                  "additionalProperties": false,
+                  "description": "Error `code`: BOOK_RETIRED, BOOK_ALREADY_LOANED, LOAN_LIMIT_REACHED, MEMBER_HAS_OVERDUE_LOANS."
+                }
+              }
+            }
+          }
+        }
+      },
+      "get": {
+        "summary": "List Loans",
+        "tags": [
+          "Loans"
+        ],
+        "description": "Filters combine with AND. Ordered by `borrowedAt`, then `id`. Not paginated yet: returns every matching row.",
+        "parameters": [
+          {
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 200
+            },
+            "in": "query",
+            "name": "memberId",
+            "required": false
+          },
+          {
+            "schema": {
+              "type": "string",
+              "enum": [
+                "active",
+                "returned"
+              ]
+            },
+            "in": "query",
+            "name": "status",
+            "required": false
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "type": "object",
+                    "properties": {
+                      "id": {
+                        "type": "string"
+                      },
+                      "bookId": {
+                        "type": "string"
+                      },
+                      "memberId": {
+                        "type": "string"
+                      },
+                      "status": {
+                        "type": "string",
+                        "enum": [
+                          "active",
+                          "returned"
+                        ]
+                      },
+                      "overdue": {
+                        "type": "boolean",
+                        "description": "`true` only for an `active` Loan whose `dueDate` has passed; computed on read from the clock, never stored."
+                      },
+                      "borrowedAt": {
+                        "type": "string",
+                        "description": "ISO 8601, UTC, millisecond precision."
+                      },
+                      "dueDate": {
+                        "type": "string",
+                        "description": "ISO 8601, UTC, millisecond precision."
+                      }
+                    },
+                    "required": [
+                      "id",
+                      "bookId",
+                      "memberId",
+                      "status",
+                      "overdue",
+                      "borrowedAt",
+                      "dueDate"
+                    ],
+                    "additionalProperties": false
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Error `code`: VALIDATION_ERROR.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "error": {
+                      "type": "object",
+                      "properties": {
+                        "code": {
+                          "type": "string"
+                        },
+                        "message": {
+                          "type": "string"
+                        },
+                        "details": {
+                          "description": "Only on `VALIDATION_ERROR`.",
+                          "type": "array",
+                          "items": {
+                            "type": "object",
+                            "properties": {
+                              "in": {
+                                "type": "string",
+                                "enum": [
+                                  "body",
+                                  "params",
+                                  "querystring",
+                                  "headers"
+                                ],
+                                "description": "Where the invalid value was sent."
+                              },
+                              "path": {
+                                "type": "string",
+                                "description": "Dotted field path; empty when the whole `in` value is invalid (e.g. a body array)."
+                              },
+                              "message": {
+                                "type": "string"
+                              }
+                            },
+                            "required": [
+                              "in",
+                              "path",
+                              "message"
+                            ],
+                            "additionalProperties": false
+                          }
+                        },
+                        "traceId": {
+                          "type": "string"
+                        }
+                      },
+                      "required": [
+                        "code",
+                        "message",
+                        "traceId"
+                      ],
+                      "additionalProperties": false
+                    }
+                  },
+                  "required": [
+                    "error"
+                  ],
+                  "additionalProperties": false,
+                  "description": "Error `code`: VALIDATION_ERROR."
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/loans/{id}/return": {
+      "post": {
+        "summary": "Return a Loan",
+        "tags": [
+          "Loans"
+        ],
+        "description": "The Loan moves from `active` to `returned`, with no way back. It can be returned even if its Book was Retired after it was borrowed.",
+        "parameters": [
+          {
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+            },
+            "in": "path",
+            "name": "id",
+            "required": true
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "id": {
+                      "type": "string"
+                    },
+                    "bookId": {
+                      "type": "string"
+                    },
+                    "memberId": {
+                      "type": "string"
+                    },
+                    "status": {
+                      "type": "string",
+                      "enum": [
+                        "active",
+                        "returned"
+                      ]
+                    },
+                    "overdue": {
+                      "type": "boolean",
+                      "description": "`true` only for an `active` Loan whose `dueDate` has passed; computed on read from the clock, never stored."
+                    },
+                    "borrowedAt": {
+                      "type": "string",
+                      "description": "ISO 8601, UTC, millisecond precision."
+                    },
+                    "dueDate": {
+                      "type": "string",
+                      "description": "ISO 8601, UTC, millisecond precision."
+                    }
+                  },
+                  "required": [
+                    "id",
+                    "bookId",
+                    "memberId",
+                    "status",
+                    "overdue",
+                    "borrowedAt",
+                    "dueDate"
+                  ],
+                  "additionalProperties": false
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Error `code`: VALIDATION_ERROR.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "error": {
+                      "type": "object",
+                      "properties": {
+                        "code": {
+                          "type": "string"
+                        },
+                        "message": {
+                          "type": "string"
+                        },
+                        "details": {
+                          "description": "Only on `VALIDATION_ERROR`.",
+                          "type": "array",
+                          "items": {
+                            "type": "object",
+                            "properties": {
+                              "in": {
+                                "type": "string",
+                                "enum": [
+                                  "body",
+                                  "params",
+                                  "querystring",
+                                  "headers"
+                                ],
+                                "description": "Where the invalid value was sent."
+                              },
+                              "path": {
+                                "type": "string",
+                                "description": "Dotted field path; empty when the whole `in` value is invalid (e.g. a body array)."
+                              },
+                              "message": {
+                                "type": "string"
+                              }
+                            },
+                            "required": [
+                              "in",
+                              "path",
+                              "message"
+                            ],
+                            "additionalProperties": false
+                          }
+                        },
+                        "traceId": {
+                          "type": "string"
+                        }
+                      },
+                      "required": [
+                        "code",
+                        "message",
+                        "traceId"
+                      ],
+                      "additionalProperties": false
+                    }
+                  },
+                  "required": [
+                    "error"
+                  ],
+                  "additionalProperties": false,
+                  "description": "Error `code`: VALIDATION_ERROR."
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Error `code`: LOAN_NOT_FOUND.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "error": {
+                      "type": "object",
+                      "properties": {
+                        "code": {
+                          "type": "string"
+                        },
+                        "message": {
+                          "type": "string"
+                        },
+                        "details": {
+                          "description": "Only on `VALIDATION_ERROR`.",
+                          "type": "array",
+                          "items": {
+                            "type": "object",
+                            "properties": {
+                              "in": {
+                                "type": "string",
+                                "enum": [
+                                  "body",
+                                  "params",
+                                  "querystring",
+                                  "headers"
+                                ],
+                                "description": "Where the invalid value was sent."
+                              },
+                              "path": {
+                                "type": "string",
+                                "description": "Dotted field path; empty when the whole `in` value is invalid (e.g. a body array)."
+                              },
+                              "message": {
+                                "type": "string"
+                              }
+                            },
+                            "required": [
+                              "in",
+                              "path",
+                              "message"
+                            ],
+                            "additionalProperties": false
+                          }
+                        },
+                        "traceId": {
+                          "type": "string"
+                        }
+                      },
+                      "required": [
+                        "code",
+                        "message",
+                        "traceId"
+                      ],
+                      "additionalProperties": false
+                    }
+                  },
+                  "required": [
+                    "error"
+                  ],
+                  "additionalProperties": false,
+                  "description": "Error `code`: LOAN_NOT_FOUND."
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Error `code`: LOAN_ALREADY_RETURNED.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "error": {
+                      "type": "object",
+                      "properties": {
+                        "code": {
+                          "type": "string"
+                        },
+                        "message": {
+                          "type": "string"
+                        },
+                        "details": {
+                          "description": "Only on `VALIDATION_ERROR`.",
+                          "type": "array",
+                          "items": {
+                            "type": "object",
+                            "properties": {
+                              "in": {
+                                "type": "string",
+                                "enum": [
+                                  "body",
+                                  "params",
+                                  "querystring",
+                                  "headers"
+                                ],
+                                "description": "Where the invalid value was sent."
+                              },
+                              "path": {
+                                "type": "string",
+                                "description": "Dotted field path; empty when the whole `in` value is invalid (e.g. a body array)."
+                              },
+                              "message": {
+                                "type": "string"
+                              }
+                            },
+                            "required": [
+                              "in",
+                              "path",
+                              "message"
+                            ],
+                            "additionalProperties": false
+                          }
+                        },
+                        "traceId": {
+                          "type": "string"
+                        }
+                      },
+                      "required": [
+                        "code",
+                        "message",
+                        "traceId"
+                      ],
+                      "additionalProperties": false
+                    }
+                  },
+                  "required": [
+                    "error"
+                  ],
+                  "additionalProperties": false,
+                  "description": "Error `code`: LOAN_ALREADY_RETURNED."
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/loans/{id}": {
+      "get": {
+        "summary": "View a Loan",
+        "tags": [
+          "Loans"
+        ],
+        "parameters": [
+          {
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+            },
+            "in": "path",
+            "name": "id",
+            "required": true
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "id": {
+                      "type": "string"
+                    },
+                    "bookId": {
+                      "type": "string"
+                    },
+                    "memberId": {
+                      "type": "string"
+                    },
+                    "status": {
+                      "type": "string",
+                      "enum": [
+                        "active",
+                        "returned"
+                      ]
+                    },
+                    "overdue": {
+                      "type": "boolean",
+                      "description": "`true` only for an `active` Loan whose `dueDate` has passed; computed on read from the clock, never stored."
+                    },
+                    "borrowedAt": {
+                      "type": "string",
+                      "description": "ISO 8601, UTC, millisecond precision."
+                    },
+                    "dueDate": {
+                      "type": "string",
+                      "description": "ISO 8601, UTC, millisecond precision."
+                    }
+                  },
+                  "required": [
+                    "id",
+                    "bookId",
+                    "memberId",
+                    "status",
+                    "overdue",
+                    "borrowedAt",
+                    "dueDate"
+                  ],
+                  "additionalProperties": false
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Error `code`: VALIDATION_ERROR.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "error": {
+                      "type": "object",
+                      "properties": {
+                        "code": {
+                          "type": "string"
+                        },
+                        "message": {
+                          "type": "string"
+                        },
+                        "details": {
+                          "description": "Only on `VALIDATION_ERROR`.",
+                          "type": "array",
+                          "items": {
+                            "type": "object",
+                            "properties": {
+                              "in": {
+                                "type": "string",
+                                "enum": [
+                                  "body",
+                                  "params",
+                                  "querystring",
+                                  "headers"
+                                ],
+                                "description": "Where the invalid value was sent."
+                              },
+                              "path": {
+                                "type": "string",
+                                "description": "Dotted field path; empty when the whole `in` value is invalid (e.g. a body array)."
+                              },
+                              "message": {
+                                "type": "string"
+                              }
+                            },
+                            "required": [
+                              "in",
+                              "path",
+                              "message"
+                            ],
+                            "additionalProperties": false
+                          }
+                        },
+                        "traceId": {
+                          "type": "string"
+                        }
+                      },
+                      "required": [
+                        "code",
+                        "message",
+                        "traceId"
+                      ],
+                      "additionalProperties": false
+                    }
+                  },
+                  "required": [
+                    "error"
+                  ],
+                  "additionalProperties": false,
+                  "description": "Error `code`: VALIDATION_ERROR."
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Error `code`: LOAN_NOT_FOUND.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "error": {
+                      "type": "object",
+                      "properties": {
+                        "code": {
+                          "type": "string"
+                        },
+                        "message": {
+                          "type": "string"
+                        },
+                        "details": {
+                          "description": "Only on `VALIDATION_ERROR`.",
+                          "type": "array",
+                          "items": {
+                            "type": "object",
+                            "properties": {
+                              "in": {
+                                "type": "string",
+                                "enum": [
+                                  "body",
+                                  "params",
+                                  "querystring",
+                                  "headers"
+                                ],
+                                "description": "Where the invalid value was sent."
+                              },
+                              "path": {
+                                "type": "string",
+                                "description": "Dotted field path; empty when the whole `in` value is invalid (e.g. a body array)."
+                              },
+                              "message": {
+                                "type": "string"
+                              }
+                            },
+                            "required": [
+                              "in",
+                              "path",
+                              "message"
+                            ],
+                            "additionalProperties": false
+                          }
+                        },
+                        "traceId": {
+                          "type": "string"
+                        }
+                      },
+                      "required": [
+                        "code",
+                        "message",
+                        "traceId"
+                      ],
+                      "additionalProperties": false
+                    }
+                  },
+                  "required": [
+                    "error"
+                  ],
+                  "additionalProperties": false,
+                  "description": "Error `code`: LOAN_NOT_FOUND."
+                }
+              }
+            }
+          }
+        }
+      }
+    }
+  }
+}

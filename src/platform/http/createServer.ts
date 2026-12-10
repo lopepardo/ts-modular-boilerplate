@@ -1,11 +1,17 @@
 import Fastify from "fastify";
 import cors from "@fastify/cors";
-import { serializerCompiler, validatorCompiler } from "fastify-type-provider-zod";
+import {
+  serializerCompiler,
+  validatorCompiler,
+  type ZodTypeProvider,
+} from "fastify-type-provider-zod";
+import { z } from "zod";
 
 import type { AppConfig } from "../config/env.js";
 import { buildLoggerOptions } from "../logging/logger.js";
 import { errorHandler } from "./errorHandler.js";
 import { notFoundHandler } from "./notFoundHandler.js";
+import { registerOpenApi } from "./openapi.js";
 
 export type ServerConfig = Pick<AppConfig, "APP_NAME" | "APP_ENV" | "LOG_LEVEL">;
 
@@ -19,15 +25,24 @@ export const createServer = async (config: ServerConfig) => {
   app.setValidatorCompiler(validatorCompiler);
   app.setSerializerCompiler(serializerCompiler);
 
-  // TODO(OpenAPI): @fastify/swagger with `jsonSchemaTransform` before the routes, plus 4xx/5xx
-  // `response` schemas on each route.
+  await registerOpenApi(app, config);
 
   app.setErrorHandler(errorHandler);
   app.setNotFoundHandler(notFoundHandler);
 
   await app.register(cors, { origin: "*" });
 
-  app.get("/health", async (_request, _reply) => ({ status: "ok" }));
+  app.withTypeProvider<ZodTypeProvider>().get(
+    "/health",
+    {
+      schema: {
+        tags: ["Health"],
+        summary: "Liveness check",
+        response: { 200: z.object({ status: z.literal("ok") }) },
+      },
+    },
+    async (_request, _reply) => ({ status: "ok" as const }),
+  );
 
   return app;
 };
