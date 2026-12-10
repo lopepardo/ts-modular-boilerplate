@@ -10,7 +10,8 @@ export type BorrowBook = (input: { memberId: string; bookId: string }) => Promis
 
 /** A Member borrows a Book that exists, is not Retired and has no active Loan, within the Member rules. */
 export const borrowBookUseCase = (deps: {
-  db: Db;
+  /** Only the transaction boundary: queries go through the repositories in `infra/`. */
+  db: Pick<Db, "inTransaction">;
   loans: LoanRepository;
   /** Catalog's public API, wired in app.ts. */
   catalog: Pick<CatalogModule, "getBookStatus">;

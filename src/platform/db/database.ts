@@ -7,12 +7,19 @@ export type Db = {
   client: () => PrismaClient | Prisma.TransactionClient;
   /** The active transaction; throws outside one. For `pg_advisory_xact_lock`. */
   transactionClient: () => Prisma.TransactionClient;
-  /** Runs `fn` in a transaction, or joins the one already open. */
+  /**
+   * Runs `fn` in a transaction, or joins the one already open. There are no savepoints: a database
+   * error aborts the whole transaction, so never catch one inside `fn` and keep querying (Postgres
+   * answers "current transaction is aborted"); let it propagate and roll back.
+   */
   inTransaction: <T>(fn: () => Promise<T>) => Promise<T>;
 };
 
-/** Prisma's default interactive timeout (5s) is too short for queued advisory locks. */
-const TRANSACTION_OPTIONS = { maxWait: 10_000, timeout: 30_000 };
+/**
+ * Prisma's default interactive timeout (5s) is too short for queued advisory locks. 10s leaves room
+ * for them without holding a pool connection for long: every open transaction keeps one.
+ */
+const TRANSACTION_OPTIONS = { maxWait: 10_000, timeout: 10_000 };
 
 /** Wraps the Prisma client so repositories can share a transaction without receiving it. */
 export const createDb = (prisma: PrismaClient): Db => {

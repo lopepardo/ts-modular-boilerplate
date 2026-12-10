@@ -8,6 +8,7 @@ paths:
 
 - Use cases are factory functions that receive their dependencies (repositories, `generateId`, clock). Never import `fastify`, `zod` or Prisma here; ESLint enforces it.
 - Layout: `application/{useCases/*.ts,<name>UseCases.ts}`, entities in `domain/`. No port interfaces: use cases take the concrete repository from `infra/` (type = `ReturnType<typeof createXRepository>`), with deps typed inline (`{ books, generateId }`). `<name>UseCases.ts` builds the use-case object and exports its type. A repository method annotates its return with the domain type so Prisma types do not leak.
+- A use case that needs a transaction takes `db: Pick<Db, "inTransaction">`, never the whole `Db`: queries (including raw SQL) belong in `infra/`.
 - `domain/` is pure functions with no I/O and imports nothing else (no other module, `application`, `infra`).
 - Throw `BusinessError` subclasses from `src/shared/errors.ts`; never HTTP statuses.
 - For endpoints, errors and layers, follow the `api-conventions` skill.

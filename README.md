@@ -65,9 +65,9 @@ Los casos de uso son funciones que reciben sus dependencias como argumento; no h
 
 ### 3. Datos propios por módulo: un schema de Postgres por módulo y sin llaves foráneas entre módulos
 
-Cada módulo se trata como si ya tuviera su propia base de datos. La pregunta guía: _si este módulo tuviera su propia base mañana, ¿esto seguiría funcionando?_
+Un solo proceso y una sola base de datos, y cada módulo es dueño de sus tablas. El objetivo es que se vea quién es dueño de qué y que un módulo no dependa de los datos de otro, no preparar cada módulo para separarlo: poder extraerlo algún día es una ventaja, no un requisito de diseño.
 
-- **Un schema de Postgres y un archivo `.prisma` por módulo.** Extraerlo empezaría con `pg_dump -n <modulo>`.
+- **Un schema de Postgres y un archivo `.prisma` por módulo.** Si algún día hubiera que extraerlo, empezaría con `pg_dump -n <modulo>`.
 - **Sin FK, relaciones ni joins entre módulos:** el id de otro módulo es una columna normal. Como la base no lo garantiza, el código verifica que exista (pidiéndoselo a la API del otro módulo) y usa borrado lógico en vez de borrar filas referenciadas.
 - **Cada módulo es el único que lee y escribe sus tablas.** ESLint rechaza `prisma.<modelo>` fuera del `infra/` del dueño (heurística: no detecta alias ni SQL crudo).
 - **La integridad se mueve, no desaparece:** dentro de un módulo la garantiza la base (FK, `UNIQUE`, índices parciales); entre módulos, el código.

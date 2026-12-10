@@ -9,7 +9,7 @@ import { listLoansUseCase } from "./useCases/listLoans.js";
 import { returnLoanUseCase } from "./useCases/returnLoan.js";
 
 export const createLendingUseCases = (deps: {
-  db: Db;
+  db: Pick<Db, "inTransaction">;
   loans: LoanRepository;
   catalog: Pick<CatalogModule, "getBookStatus">;
   generateId: IdGenerator;
