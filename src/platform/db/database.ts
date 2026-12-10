@@ -11,6 +11,9 @@ export type Db = {
   inTransaction: <T>(fn: () => Promise<T>) => Promise<T>;
 };
 
+/** Prisma's default interactive timeout (5s) is too short for queued advisory locks. */
+const TRANSACTION_OPTIONS = { maxWait: 10_000, timeout: 30_000 };
+
 /** Wraps the Prisma client so repositories can share a transaction without receiving it. */
 export const createDb = (prisma: PrismaClient): Db => {
   const storage = new AsyncLocalStorage<Prisma.TransactionClient>();
@@ -23,6 +26,8 @@ export const createDb = (prisma: PrismaClient): Db => {
       return tx;
     },
     inTransaction: (fn) =>
-      storage.getStore() ? fn() : prisma.$transaction((tx) => storage.run(tx, fn)),
+      storage.getStore()
+        ? fn()
+        : prisma.$transaction((tx) => storage.run(tx, fn), TRANSACTION_OPTIONS),
   };
 };
