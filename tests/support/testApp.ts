@@ -2,43 +2,37 @@ import { randomUUID } from "node:crypto";
 
 import { buildApp } from "../../src/app.js";
 import { loadEnv } from "../../src/platform/config/env.js";
-import { createPrismaClient, type PrismaClient } from "../../src/platform/db/client.js";
+import { createPrismaClient } from "../../src/platform/db/client.js";
 import type { Clock } from "../../src/shared/clock.js";
+import { resetDatabase } from "./database.js";
 import { testConfig } from "./testConfig.js";
 
 type TestAppOptions = {
   clock?: Clock;
-  /** Deletes the rows this run created; `ids` are every id the app generated. */
-  purge?: (prisma: PrismaClient, ids: string[]) => Promise<unknown>;
 };
 
 /**
- * The app with the real Prisma repositories on the local Postgres. `cleanup` deletes only the rows
- * this run created (through `purge`), so a developer's own data is never touched.
+ * The app with the real Prisma repositories on the dedicated test database, which is emptied
+ * before the app is built.
  */
-export const createTestApp = async ({ clock, purge }: TestAppOptions = {}) => {
+export const createTestApp = async ({ clock }: TestAppOptions = {}) => {
   const prisma = createPrismaClient(loadEnv());
-  const createdIds: string[] = [];
+  await resetDatabase(prisma);
 
   const app = await buildApp({
     config: testConfig,
     prisma,
-    generateId: () => {
-      const id = randomUUID();
-      createdIds.push(id);
-      return id;
-    },
+    generateId: () => randomUUID(),
     ...(clock && { clock }),
   });
 
   return {
     app,
     prisma,
-    /** Closes the app, deletes what the run created and releases the connection. */
+    /** Closes the app and releases the connection. */
     cleanup: async () => {
       try {
         await app.close();
-        await purge?.(prisma, createdIds);
       } finally {
         await prisma.$disconnect();
       }

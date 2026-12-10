@@ -14,15 +14,8 @@ const FIXED_NOW = Temporal.Instant.from("2026-03-01T10:00:00.000Z");
 const PAST_DUE = Temporal.Instant.from("2026-03-16T10:00:00.000Z");
 const UNKNOWN_ID = "6f1c2b34-0000-4000-8000-000000000000";
 
-/** Each describe gets its own app on the real Postgres and deletes only the rows it created. */
-const setup = (clock = createFakeClock(FIXED_NOW)) =>
-  createTestApp({
-    clock,
-    purge: async (prisma, ids) => {
-      await prisma.loan.deleteMany({ where: { id: { in: ids } } });
-      await prisma.book.deleteMany({ where: { id: { in: ids } } });
-    },
-  });
+/** Each describe gets its own app on the dedicated test database, emptied beforehand. */
+const setup = (clock = createFakeClock(FIXED_NOW)) => createTestApp({ clock });
 
 const registerBook = async (app: App) =>
   (
