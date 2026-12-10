@@ -8,8 +8,7 @@ export const resetDatabase = async (prisma: PrismaClient): Promise<void> => {
 
   const tables = await prisma.$queryRaw<{ schemaname: string; tablename: string }[]>`
     SELECT schemaname, tablename FROM pg_tables
-    WHERE schemaname NOT IN ('public', 'pg_catalog', 'information_schema')
-      AND tablename <> '_prisma_migrations'`;
+    WHERE schemaname NOT IN ('public', 'information_schema') AND schemaname NOT LIKE 'pg\\_%'`;
   if (tables.length === 0) return;
 
   const list = tables.map((t) => `"${t.schemaname}"."${t.tablename}"`).join(", ");

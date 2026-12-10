@@ -1,9 +1,10 @@
 import { randomUUID } from "node:crypto";
-import { afterAll, describe, expect, it } from "vitest";
+import { afterAll, beforeAll, describe, expect, it } from "vitest";
 
 import { loadEnv } from "../src/platform/config/env.js";
 import { createPrismaClient } from "../src/platform/db/client.js";
 import { createDb } from "../src/platform/db/database.js";
+import { resetDatabase } from "./support/database.js";
 
 describe("createDb", () => {
   const prisma = createPrismaClient(loadEnv());
@@ -19,13 +20,8 @@ describe("createDb", () => {
   };
   const count = () => prisma.book.count({ where: { id: { in: ids } } });
 
-  afterAll(async () => {
-    try {
-      await prisma.book.deleteMany({ where: { id: { in: ids } } });
-    } finally {
-      await prisma.$disconnect();
-    }
-  });
+  beforeAll(() => resetDatabase(prisma));
+  afterAll(() => prisma.$disconnect());
 
   it("rolls back what was written when the function throws", async () => {
     await expect(
