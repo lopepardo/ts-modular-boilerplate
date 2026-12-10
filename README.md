@@ -36,7 +36,8 @@ src/
   shared/                 piezas mínimas comunes: errores de negocio, reloj, generador de ids
 prisma/schema/            un archivo .prisma por módulo (+ base.prisma)
 tests/                    Vitest contra Postgres real (tests/domain/: reglas del dominio, sin base)
-docs/api.md               contrato de los endpoints (y docs/api/: colección de requests para probar a mano)
+docs/openapi.json         contrato de los endpoints, generado desde los esquemas Zod (`pnpm openapi`)
+docs/api.md               sobre de error y convenciones generales de la API
 CONTEXT.md                vocabulario del dominio (CLAUDE.md y .claude/: instrucciones para el asistente de IA)
 ```
 
@@ -115,14 +116,14 @@ pnpm dev                        # http://localhost:3000/health
 
 Otros comandos: `pnpm test -- tests/lending.test.ts` (un solo archivo), `pnpm typecheck`, `pnpm lint`, `pnpm format`, `pnpm build` y `pnpm start`. Tras cada cambio en `prisma/schema/*.prisma`, repite `pnpm db:generate`.
 
-Antes de dar algo por terminado: `pnpm typecheck && pnpm lint && pnpm test`. Si cambias un endpoint o un código de error, actualiza también `docs/api.md` y el test.
+Antes de dar algo por terminado: `pnpm typecheck && pnpm lint && pnpm test`. Si cambias un endpoint o un código de error, ejecuta `pnpm openapi`, revisa el diff de `docs/openapi.json` y actualiza el test. En desarrollo (`APP_ENV=development`), Swagger UI está en `http://localhost:3000/docs`; en producción no se sirve.
 
 Las variables de entorno se validan al arrancar y el proceso falla rápido si alguna es inválida. Están documentadas en `.env.example`.
 
 ### Empezar un proyecto desde esta plantilla
 
 1. Crea tu primer módulo copiando `src/modules/catalog/` (el módulo simple: `http/`, `application/`, `domain/`, `infra/` e `index.ts`) a `src/modules/<nombre>/`: renombra sus archivos y exportaciones, añade `prisma/schema/<nombre>.prisma` con su propio schema (y agrégalo a `datasource.schemas` en `base.prisma`) y móntalo en `src/app.ts`.
-2. Borra los módulos de ejemplo `catalog` y `lending`, sus archivos `.prisma` y migraciones (regenéralas con `pnpm db:migrate`), sus `tests/*.test.ts` y `tests/domain/`, `docs/diagrams/`, la colección de `docs/api/` y las secciones correspondientes de `docs/api.md`. Quita su cableado de `src/app.ts`.
+2. Borra los módulos de ejemplo `catalog` y `lending`, sus archivos `.prisma` y migraciones (regenéralas con `pnpm db:migrate`), sus `tests/*.test.ts` y `tests/domain/`, `docs/diagrams/` y `docs/openapi.json` (regéneralo con `pnpm openapi`). Quita su cableado de `src/app.ts`.
 3. Actualiza el nombre en `package.json`, `.env.example`, `CONTEXT.md` (el vocabulario del dominio) y este README.
 
 ### Imagen de producción
@@ -142,5 +143,5 @@ docker compose --profile app down             # añade -v para borrar también l
 - No hay autenticación ni autorización.
 - CORS está abierto a cualquier origen.
 - Los listados no están paginados; hay que paginarlos antes de usarlos con datos reales.
-- No hay límite de peticiones, HTTPS, eventos de dominio ni documentación OpenAPI generada.
+- No hay límite de peticiones, HTTPS ni eventos de dominio.
 - Las migraciones son manuales y todavía no hay integración continua (CI).

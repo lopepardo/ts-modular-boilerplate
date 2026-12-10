@@ -15,11 +15,9 @@ Report only:
 5. Violations of the project rules in `CLAUDE.md`, such as:
    - money as floats instead of integer cents;
    - `try/catch` in routes, or business errors not thrown as `BusinessError` subclasses (`src/shared/errors.ts`);
-   - Prisma, Fastify or Zod leaking into `application`/`domain`, or a module importing another module at runtime (only `import type` of its `index.ts` is allowed; `app.ts` wires it);
    - a class, a `Date` or a hand-written branded entity (instead of its functions, like `borrow`/`rehydrateLoan`) in `domain/`;
-   - a module reading or writing another module's tables;
-   - an API change (routes, fields, status or error codes) without a matching update to `docs/api.md`;
    - an edited migration that was already applied;
-   - a new test that mocks the DB client or builds the app without `createTestApp()`.
+   - a new test that mocks the DB client or builds the app without `createTestApp()`;
+   - a rule repeated outside its owner (see "Where things are documented" in `CLAUDE.md`), or text that claims something the code does not do.
 
 Do not report style preferences; ESLint and Prettier cover them. Do not modify files. Keep each finding to one or two lines. If you find nothing, say so.

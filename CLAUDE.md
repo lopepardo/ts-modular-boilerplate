@@ -1,85 +1,48 @@
 # ts-modular-boilerplate
 
-Boilerplate for an HTTP API organized as a feature-first modular monolith (the reasoning behind the architecture decisions is in `README.md`). The example domain is a library: `catalog` is implemented; `lending` is implemented too (borrow, return, rules, view/list). Domain, code, docs and error messages are in **English**.
+Feature-first modular monolith (Fastify + Prisma + PostgreSQL). Example domain: a library with `catalog` (simple module) and `lending` (rich domain). Before changing the architecture, read `README.md` §Decisiones (Spanish; the reasoning behind each decision).
 
-**Stack:** Node 26 + TypeScript ESM (`nodenext`, `strict`), Fastify 5, Prisma 7 (`prisma-client` + `@prisma/adapter-pg`) on PostgreSQL 18, Zod 4, Vitest, ESLint (typescript-eslint type-checked) + Prettier, pnpm.
+## Things that are not obvious from the code
 
-**Folder map:**
+- `src/app.ts` is the only composition root; `buildApp(deps)` is separate from `main.ts` so tests can use `app.inject`.
+- `lending` reaches `catalog` through its public API (`import type` only); `app.ts` wires the instance.
+- `src/platform/db/generated/` is generated: run `pnpm db:generate` after cloning and after every change to `prisma/schema/*.prisma`, or tsc/dev/lint fail.
+- Boundaries are enforced by ESLint (`eslint.config.js`, tested in `tests/architecture-rules.test.ts`). A new top-level folder needs an element there, or `boundaries/no-unknown-files` fails.
+- Use cases are factory functions that receive their dependencies. Tests run the real app on `<DB_NAME>_test` (created and migrated by `globalSetup`, truncated by `createTestApp()`); they only inject `generateId` and `clock`. No in-memory repositories, no `vi.mock` of the DB client.
+- Repositories call `db.client()` inside each method; transaction rules are in `src/platform/db/database.ts`.
+- Use cases throw `BusinessError` subclasses (`src/shared/errors.ts`); handlers never catch. `platform/http/errorMapper.ts` maps them to HTTP.
+- The routes' Zod schemas are the only source of the HTTP contract; `docs/openapi.json` is generated from them and a test fails if it is stale. Lists are not paginated yet (`docs/api.md`).
+- `platform/config/env.ts` fails fast on an invalid environment; the rest of the code never reads `process.env`. Document new variables there and in `.env.example`.
 
-```
-src/
-  main.ts            startup: env + Prisma client + buildApp() + listen + graceful shutdown
-  app.ts             buildApp(deps): the only composition root
-  modules/<name>/    http/ application/ domain/ infra/ + index.ts (public entry point)
-    catalog/         books (simple module: use cases + repository)
-    lending/         loans (rich domain: Loan entity as branded data + functions; reaches catalog through its public API (type-only import), wired in app.ts)
-  platform/          config/env.ts, db/client.ts + db/database.ts (+ generated/), http/ (createServer, errorHandler, errorMapper), logging/
-  shared/            BusinessError and subclasses, Clock, IdGenerator
-prisma/schema/       one .prisma file per module (+ base.prisma); migrations/
-tests/               *.test.ts (Vitest, real Postgres); domain/ = DB-free domain tests; support/ = testApp, fakeClock, testConfig, database (resetDatabase), globalSetup
-docs/api.md          endpoint contract
-README.md            overview and architecture decisions (in Spanish)
-docs/api/            request collection (OpenCollection/Bruno) for manual testing
-CONTEXT.md           domain vocabulary
-prisma.config.ts     Prisma CLI config
-docker-compose.yml   local Postgres
-```
+## Where things are documented
 
-## Why does each part exist?
+Each rule and its explanation live only in their owner; elsewhere put a link or, at most, a one-line imperative with no figures or details (numbers like timeouts or limits are what diverge).
 
-- **Modules with layers:** `http` (Fastify routes + Zod schemas; presenters only if the DTO differs from the domain), `application` (use cases that use the concrete `infra` repositories; no port interfaces), `domain` (entity types and pure functions; rules once a module needs them), `infra` (Prisma repositories, `createXRepository(db)`). Each module exposes only its `index.ts`.
-- **Boundaries are enforced by ESLint** (`eslint-plugin-boundaries`: the folder → element list and one allow-list policy per layer in `eslint.config.js`, tested in `tests/architecture-rules.test.ts`; an import no policy allows is an error, and a file outside every known folder fails `boundaries/no-unknown-files`, so a new top-level folder needs an element): modules never import each other at runtime (another module's `index.js` may only be imported with `import type { X }`; the inline `import { type X }` still loads the module and is rejected; `app.ts` wires the instance); `application` cannot import `http`, any `platform` file but `platform/db/database.ts`, or `fastify`/`zod`/Prisma/`pg` (it may use `infra` and `domain`); `domain` imports only itself, `shared` and packages other than those vendors; `platform` and `shared` never import modules. Each module is the only reader/writer of its tables, which live in its own Postgres schema with no foreign keys or relations to other modules' tables: other modules' ids are plain columns; ESLint (heuristic: aliases, destructuring and raw SQL are not caught) rejects `prisma.<model>` (also `tx.`/`this.prisma.`) outside the owning module's `infra/`, where the owner is the module whose `prisma/schema/<module>.prisma` declares the model (also `db.client().<model>`; tests are exempt). Tests may also import a module's `domain/` (`tests/domain/`).
-- **Domain style:** immutable data and functions, no classes. An entity with rules is a branded `Readonly` type created only by `borrow` (rules) or `rehydrateLoan` (`infra` only); instants are `Temporal.Instant`; data without rules is a plain `type` (`Book`). Details in `.claude/rules/application.md`.
-- **Use cases are factory functions** (`registerBookUseCase(deps)` in `application/useCases/`) that receive their dependencies. `buildApp(deps)` is the single place that creates concrete ones. Tests run the real app on a dedicated `<DB_NAME>_test` database (created and migrated by `globalSetup`, truncated by `createTestApp()`) and only inject `generateId` and `clock` (`tests/support/testApp.ts`). No in-memory repositories and no `vi.mock` of the DB client.
-- **Transactions:** repositories call `db.client()` inside each method (never in the factory). `db.inTransaction(fn)` (`platform/db/database.ts`) shares one transaction across repositories, even of different modules; it is a documented exception, and needing it often means the boundary is wrong. Use cases receive only `Pick<Db, "inTransaction">`. No savepoints: a database error aborts the whole transaction, so never catch it inside and keep querying. Timeout 10s (`TRANSACTION_OPTIONS`).
-- **`BusinessError` + `errorHandler`:** business errors carry only `code` and `message`; `platform/http/errorMapper.ts` maps them to HTTP and keeps the format `{ error: { code, message, traceId } }`. Schema validation errors → 400 `VALIDATION_ERROR` (with `details`), `UnauthorizedError` → 401, `ForbiddenError` → 403, `NotFoundError` → 404, `ConflictError` → 409, other `BusinessError` → 422, anything else → 500. Handlers do not catch errors.
-- **`buildApp()` separate from `main.ts`:** allows tests with `app.inject` without opening a port.
-- **`platform/config/env.ts`:** fails fast (`process.exit(1)`) if the environment is invalid; `main.ts` passes the config down, the rest of the code never reads `process.env`.
-- **`docs/api.md`:** public contract; client and code must match it. Known limitation: list endpoints (`GET /books`) are not paginated and return every row; add pagination (documented in `docs/api.md` first) before using a listing on a table with real data, and do not copy the pattern as is.
-- **Rules per layer:** details for application code, tests and Prisma live in `.claude/rules/` and load when touching those files. Full REST conventions: skill `api-conventions`.
+| Topic                                    | Owner                                                                                 |
+| ---------------------------------------- | ------------------------------------------------------------------------------------- |
+| Why the architecture is the way it is    | `README.md` §Decisiones (Spanish)                                                     |
+| Module boundaries                        | `eslint.config.js` (enforces) + `.claude/rules/modules.md` (what the lint cannot see) |
+| Transactions                             | comments in `src/platform/db/database.ts`                                             |
+| Domain style, use cases                  | `.claude/rules/application.md`                                                        |
+| Tests                                    | `.claude/rules/tests.md`                                                              |
+| Prisma and migrations                    | `.claude/rules/prisma.md`                                                             |
+| HTTP contract                            | route schemas → `docs/openapi.json`; error envelope: `docs/api.md` + `errorMapper.ts` |
+| REST conventions (naming, 2xx, listings) | `.claude/skills/api-conventions/SKILL.md`                                             |
+| Starting a project, quick start          | `README.md`                                                                           |
+| Commands                                 | `package.json`; `README.md` lists them, `CLAUDE.md` only the non-obvious ones         |
 
-## How do we work?
+## Commands
 
-### First time
+- First time: see `README.md` §Ejecutar localmente (needs `DB_PASSWORD` in `.env` and Postgres up).
+- `pnpm test -- tests/catalog.test.ts` for one file, `pnpm test -- -t "name"` for one test. Postgres must be up and migrated.
+- `pnpm openapi` regenerates `docs/openapi.json`.
+- `docker compose --profile app up --build -d` runs the production image locally (the plain `docker compose up -d postgres` does not start the api). Migrations are manual.
+- Before considering something done: `pnpm typecheck && pnpm lint && pnpm test`. If you changed an endpoint, status code or error code, run `pnpm openapi`, review the `docs/openapi.json` diff and update the test.
 
-```
-cp .env.example .env            # edit DB_PASSWORD (required by docker compose and by Prisma commands that connect)
-docker compose up -d postgres
-pnpm install
-pnpm db:generate                # mandatory: without it tsc/dev/lint fail
-pnpm db:migrate
-```
-
-### Commands
-
-- `pnpm dev` — server with reload (`tsx watch`) on :3000
-- `pnpm test` — Vitest against the real local Postgres (needs `docker compose up -d postgres`); it creates and migrates the `<DB_NAME>_test` database itself and truncates it, so development data is untouched. One file: `pnpm test -- tests/catalog.test.ts`; one test: `pnpm test -- -t "name"`
-- `pnpm typecheck` — `tsc --noEmit` (includes `tests/`)
-- `pnpm lint` / `pnpm format` — ESLint / Prettier
-- `pnpm db:generate` — after cloning and after every change to `prisma/schema/*.prisma`
-- `pnpm db:migrate` — `prisma migrate dev`
-- `pnpm build` / `pnpm start` — compile to `dist/` and run
-- `docker compose --profile app up --build -d` — run the production image locally (api + Postgres) to smoke-test it; the plain `docker compose up -d postgres` does not start the api. The image only reads environment variables, so the same image runs anywhere; migrations are manual and never run at build or start
-
-### Start a project from this template
-
-1. Create your first module by copying `src/modules/catalog/` (the simple module) to `src/modules/<name>/`: rename its files and exports, add `prisma/schema/<name>.prisma` (own Postgres schema, see `.claude/rules/prisma.md`) and mount it in `src/app.ts`.
-2. Delete the example modules `src/modules/catalog/` and `src/modules/lending/`, their `prisma/schema/{catalog,lending}.prisma` and migrations (regenerate with `pnpm db:migrate`), their `tests/*.test.ts`, the `docs/api/` collection and the matching sections of `docs/api.md`. Remove their wiring from `src/app.ts`.
-3. Update `package.json` name, `.env.example`, `CONTEXT.md` and the architecture notes in `README.md` to your domain.
-
-### Verification (before considering something done)
-
-`pnpm typecheck && pnpm lint && pnpm test` (Postgres must be up and migrated). If you changed an endpoint, status code or error code, update `docs/api.md` and the test.
-
-### Project rules
+## Conventions
 
 - Relative imports with the `.js` extension (ESM); `import type` for types (`verbatimModuleSyntax`).
-- Strict TypeScript: no `any`, `type` instead of `interface`, unused args prefixed with `_`. `exactOptionalPropertyTypes` is on: no explicit `undefined` in optional props (conditional spread).
-- Prettier: double quotes, `;`, trailing comma, 100 columns.
-- Branches `feat/…` and `fix/…`; commits with Conventional Commits.
-- `.env` is gitignored: never commit it; document new variables in `.env.example` and `platform/config/env.ts`.
-- Language: all documentation, code, domain terms and error messages are written in **English**, except `README.md`, which is in Spanish.
-
-## Domain vocabulary
-
-`CONTEXT.md` defines the domain terms (Book, Retired, Member, Loan, DueDate, Overdue); use them in code, tests and docs.
+- `exactOptionalPropertyTypes` is on: no explicit `undefined` in optional props (conditional spread).
+- Branches `feat/…` and `fix/…`; Conventional Commits.
+- Everything is in English (code, docs, domain terms, error messages) except `README.md`, which is in Spanish.
+- Domain terms are defined in `CONTEXT.md` (Book, Retired, Member, Loan, DueDate, Overdue); use them in code, tests and docs.
