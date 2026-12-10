@@ -2,10 +2,7 @@ import type { FastifyPluginAsync } from "fastify";
 import type { ZodTypeProvider } from "fastify-type-provider-zod";
 
 import type { Clock } from "../../../shared/clock.js";
-import type { GetLoan } from "../application/useCases/getLoan.js";
-import type { ListLoans } from "../application/useCases/listLoans.js";
-import type { ReturnLoan } from "../application/useCases/returnLoan.js";
-import type { BorrowBook } from "../application/useCases/borrowBook.js";
+import type { LendingUseCases } from "../application/lendingUseCases.js";
 import { presentLoan } from "./presenters.js";
 import {
   LoanListResponseSchema,
@@ -15,11 +12,11 @@ import {
   NewLoanSchema,
 } from "./schemas.js";
 
-export const loanRoutes = (deps: {
-  borrowBook: BorrowBook;
-  returnLoan: ReturnLoan;
-  getLoan: GetLoan;
-  listLoans: ListLoans;
+export const loanRoutes = ({
+  useCases,
+  clock,
+}: {
+  useCases: LendingUseCases;
   clock: Clock;
 }): FastifyPluginAsync => {
   return async (instance) => {
@@ -34,8 +31,8 @@ export const loanRoutes = (deps: {
         },
       },
       async (request, reply) => {
-        const loan = await deps.borrowBook(request.body);
-        const result = presentLoan(loan, deps.clock.now());
+        const loan = await useCases.borrowBook(request.body);
+        const result = presentLoan(loan, clock.now());
         return reply.code(201).send(result);
       },
     );
@@ -49,8 +46,8 @@ export const loanRoutes = (deps: {
         },
       },
       async (request, reply) => {
-        const loan = await deps.returnLoan(request.params.id);
-        const result = presentLoan(loan, deps.clock.now());
+        const loan = await useCases.returnLoan(request.params.id);
+        const result = presentLoan(loan, clock.now());
         return reply.code(200).send(result);
       },
     );
@@ -65,11 +62,11 @@ export const loanRoutes = (deps: {
       },
       async (request, reply) => {
         const { memberId, status } = request.query;
-        const loans = await deps.listLoans({
+        const loans = await useCases.listLoans({
           ...(memberId !== undefined && { memberId }),
           ...(status !== undefined && { status }),
         });
-        const now = deps.clock.now();
+        const now = clock.now();
         const result = loans.map((loan) => presentLoan(loan, now));
         return reply.code(200).send(result);
       },
@@ -84,8 +81,8 @@ export const loanRoutes = (deps: {
         },
       },
       async (request, reply) => {
-        const loan = await deps.getLoan(request.params.id);
-        const result = presentLoan(loan, deps.clock.now());
+        const loan = await useCases.getLoan(request.params.id);
+        const result = presentLoan(loan, clock.now());
         return reply.code(200).send(result);
       },
     );
