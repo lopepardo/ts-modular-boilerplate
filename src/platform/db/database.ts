@@ -17,7 +17,7 @@ export type Db = {
 
 /**
  * Prisma's default interactive timeout (5s) is too short for queued advisory locks. 10s leaves room
- * for them without holding a pool connection for long: every open transaction keeps one.
+ * for them without holding a pool connection for long: every open transaction keeps one, so make no network calls inside.
  */
 const TRANSACTION_OPTIONS = { maxWait: 10_000, timeout: 10_000 };
 

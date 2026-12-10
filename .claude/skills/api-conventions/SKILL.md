@@ -4,7 +4,7 @@ description: REST conventions for this modular API (routes, JSON shape, validati
 disable-model-invocation: true
 ---
 
-Reference implementation: `src/modules/catalog/` (`http/routes.ts`, `application/useCases/registerBook.ts`, `index.ts`), wired in `src/app.ts`. To start a new module, copy `src/modules/catalog/` (the simple module) and adapt it. Public contract: `docs/api.md`.
+Reference implementation: `src/modules/catalog/` (`http/routes.ts`, `application/useCases/registerBook.ts`, `index.ts`), wired in `src/app.ts`. To start a new module, copy `src/modules/catalog/` (the simple module) and adapt it. Public contract: `docs/openapi.json`, generated from the route schemas (error envelope: `docs/api.md`).
 
 ## Naming
 
@@ -14,40 +14,25 @@ Reference implementation: `src/modules/catalog/` (`http/routes.ts`, `application
 - Dates in/out are `YYYY-MM-DD`; timestamps are ISO 8601.
 - IDs are UUIDs, validated with `z.uuid()`.
 
-## Layers (per module)
-
-- `http/`: Fastify routes, Zod schemas for body/query/params (via `ZodTypeProvider`). Send the entity directly when the response schema matches it; add `presenters.ts` only when the DTO differs (e.g. Temporal → ISO). Let errors propagate; never `try/catch` to format responses.
-- `application/`: `useCases/` (factory functions that receive their dependencies) and `<name>UseCases.ts` (builds the use-case object, exports its type). No port interfaces: use cases use the concrete repository from `infra/`. Entities live in `domain/`. No Fastify, Zod or Prisma imports.
-- `domain/`: entity types; rules (brand + functions) only once the module has real invariants.
-- `infra/`: concrete Prisma repositories, `createXRepository(db)`.
-- `index.ts`: the module's only public entry point, used by `app.ts` and tests (tests may also import `domain/`). Modules never import each other at runtime: to use another module, take its public API as a dep (`import type` of its `index.js`) and let `app.ts` pass it.
-- With `exactOptionalPropertyTypes`, never pass `undefined` to optional props; use conditional spread.
+In `http/`, send the entity directly when the response schema matches it; add `presenters.ts` only when the DTO differs (e.g. Temporal → ISO). Let errors propagate; never `try/catch` to format responses. Layers and boundaries: `CLAUDE.md` and `.claude/rules/`.
 
 ## Status codes
 
 - `POST` create: `201` with the resource. `GET`: `200`. `DELETE`: `204` with no body.
-- Invalid body/query/params: `400` `VALIDATION_ERROR` (from schema validation, includes `details`).
-- Missing resource: `404` with a specific code, e.g. `BOOK_NOT_FOUND` (`NotFoundError`).
-- Conflict with current state: `409` (`ConflictError`).
-- Other business-rule failure (plain `BusinessError`): `422`.
-- Anything unexpected: `500` `INTERNAL_SERVER_ERROR`.
+
+Error statuses (400, 404, 409, 422, 500), the envelope and the framework-level codes are in `docs/api.md` and `src/platform/http/errorMapper.ts`. Give each business error a specific code (e.g. `BOOK_NOT_FOUND`).
 
 ## Errors
 
-Format (built only in `src/platform/http/errorHandler.ts`, mapped in `errorMapper.ts`):
-
-```json
-{ "error": { "code": "BOOK_NOT_FOUND", "message": "...", "traceId": "..." } }
-```
-
-Business errors are thrown from use cases, with no HTTP knowledge: `throw new NotFoundError("BOOK_NOT_FOUND", "Book not found")` (classes in `src/shared/errors.ts`).
+The envelope is built only in `src/platform/http/errorHandler.ts` (format: `docs/api.md`). Business errors are thrown from use cases, with no HTTP knowledge: `throw new NotFoundError("BOOK_NOT_FOUND", "Book not found")` (classes in `src/shared/errors.ts`).
 
 ## Listings
 
-Filters are optional query params validated with Zod. There is no pagination yet, so a listing returns every matching row: a known limitation of this boilerplate, not a pattern to copy onto a large table. Before using a listing with real data, add pagination: document it in `docs/api.md` first (it changes the response shape), then implement it consistently across listings. Do not silently cap results (e.g. a hidden `take: 100`): the client cannot tell that rows are missing.
+Filters are optional query params validated with Zod. There is no pagination yet, so a listing returns every matching row: a known limitation of this boilerplate, not a pattern to copy onto a large table. Before using a listing with real data, add pagination: document the new shape in `docs/api.md` (conventions) first, since it changes every listing's response, then implement it consistently across listings. Do not silently cap results (e.g. a hidden `take: 100`): the client cannot tell that rows are missing.
 
 ## Checklist when changing the API
 
-1. Update `docs/api.md` (routes, fields, status and error codes).
-2. Add or adjust tests in `tests/` using `createTestApp()` (`tests/support/testApp.ts`) + `app.inject` against the real Postgres. See `tests/catalog.test.ts`.
-3. Run `pnpm typecheck && pnpm lint && pnpm test`.
+1. On the route: `tags`, `summary`, `description`, and `errorResponse(...)` listing the error codes of each 4xx status. Use `.describe()` on schema fields whose meaning the constraints do not show.
+2. Run `pnpm openapi` and review the `docs/openapi.json` diff.
+3. Add or adjust tests in `tests/` using `createTestApp()` (`tests/support/testApp.ts`) + `app.inject` against the real Postgres. See `tests/catalog.test.ts`.
+4. Run `pnpm typecheck && pnpm lint && pnpm test`.
