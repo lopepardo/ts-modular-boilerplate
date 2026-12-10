@@ -122,7 +122,7 @@ Las variables de entorno se validan al arrancar y el proceso falla rápido si al
 ### Empezar un proyecto desde esta plantilla
 
 1. Crea tu primer módulo copiando `src/modules/catalog/` (el módulo simple: `http/`, `application/`, `domain/`, `infra/` e `index.ts`) a `src/modules/<nombre>/`: renombra sus archivos y exportaciones, añade `prisma/schema/<nombre>.prisma` con su propio schema (y agrégalo a `datasource.schemas` en `base.prisma`) y móntalo en `src/app.ts`.
-2. Borra los módulos de ejemplo `catalog` y `lending`, sus archivos `.prisma` y migraciones (regenéralas con `pnpm db:migrate`), sus `tests/*.test.ts`, la colección de `docs/api/` y las secciones correspondientes de `docs/api.md`. Quita su cableado de `src/app.ts`.
+2. Borra los módulos de ejemplo `catalog` y `lending`, sus archivos `.prisma` y migraciones (regenéralas con `pnpm db:migrate`), sus `tests/*.test.ts` y `tests/domain/`, `docs/diagrams/`, la colección de `docs/api/` y las secciones correspondientes de `docs/api.md`. Quita su cableado de `src/app.ts`.
 3. Actualiza el nombre en `package.json`, `.env.example`, `CONTEXT.md` (el vocabulario del dominio) y este README.
 
 ### Imagen de producción

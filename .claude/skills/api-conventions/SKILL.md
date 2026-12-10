@@ -40,7 +40,7 @@ Format (built only in `src/platform/http/errorHandler.ts`, mapped in `errorMappe
 { "error": { "code": "BOOK_NOT_FOUND", "message": "...", "traceId": "..." } }
 ```
 
-Business errors are thrown from use cases, with no HTTP knowledge: `throw new NotFoundError("BOOK_NOT_FOUND", "Book not found")` (classes in `src/shared/errors.ts`; constructor is `(code, message)`).
+Business errors are thrown from use cases, with no HTTP knowledge: `throw new NotFoundError("BOOK_NOT_FOUND", "Book not found")` (classes in `src/shared/errors.ts`).
 
 ## Listings
 
