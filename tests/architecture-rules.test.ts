@@ -17,7 +17,9 @@ const eslint = new ESLint({
 
 const violations = async (filePath: string, code: string) => {
   const [result] = await eslint.lintText(code, { filePath });
-  return (result?.messages ?? []).filter((m) => m.ruleId === "no-restricted-imports");
+  return (result?.messages ?? []).filter(
+    (m) => m.ruleId === "@typescript-eslint/no-restricted-imports",
+  );
 };
 
 // The rules are module-agnostic, so the tests are too: they use whichever
@@ -37,10 +39,12 @@ const shared = "src/shared/x.ts";
 
 describe.skipIf(modules.length === 0)("module boundary rules", () => {
   it.each([
-    [app, 'import { prisma } from "../../../platform/db/client.js";'],
+    [app, 'import { x } from "../../../platform/http/errorMapper.js";'],
+    [app, 'import { env } from "../../../platform/config/env.js";'],
+    [app, 'import { x } from "../http/routes.js";'],
     [app, 'import Fastify from "fastify";'],
     [app, 'import { z } from "zod";'],
-    [app, 'import { x } from "../infra/repo.js";'],
+    [domain, 'import { x } from "../infra/repo.js";'],
     [domain, 'import { x } from "../application/useCases/x.js";'],
     [http, 'import { x } from "../infra/repo.js";'],
     [http, 'import { env } from "../../../platform/config/env.js";'],
@@ -54,6 +58,8 @@ describe.skipIf(modules.length === 0)("module boundary rules", () => {
 
   it.each([
     [app, 'import { x } from "../domain/x.js";'],
+    [app, 'import { x } from "../infra/repo.js";'],
+    [app, 'import { db } from "../../../platform/db/database.js";'],
     [http, 'import { x } from "../application/useCases/x.js";'],
     [infra, 'import { x } from "../../../platform/db/client.js";'],
     [platform, 'import { x } from "../../shared/errors.js";'],
@@ -63,12 +69,34 @@ describe.skipIf(modules.length === 0)("module boundary rules", () => {
 
   describe.skipIf(other === undefined)("between modules", () => {
     it.each(["application", "domain", "http", "infra"])(
-      "rejects %s importing another module, even its index",
+      "rejects %s importing another module's index at runtime",
       async (layer) => {
         const code = `import { x } from "../../${other}/index.js";`;
         expect(await violations(at(layer), code)).not.toHaveLength(0);
       },
     );
+
+    it.each(["application", "http", "infra"])(
+      "allows %s importing a type from another module's index",
+      async (layer) => {
+        const typeOnly = `import type { X } from "../../${other}/index.js";`;
+        const inline = `import { type X } from "../../${other}/index.js";`;
+        expect(await violations(at(layer), typeOnly)).toHaveLength(0);
+        expect(await violations(at(layer), inline)).toHaveLength(0);
+      },
+    );
+
+    it("rejects domain importing even a type from another module", async () => {
+      const code = `import type { X } from "../../${other}/index.js";`;
+      expect(await violations(domain, code)).not.toHaveLength(0);
+    });
+
+    it("rejects importing a type from another module's internals", async () => {
+      const code = `import type { X } from "../../${other}/domain/x.js";`;
+      for (const layer of ["application", "http", "infra"]) {
+        expect(await violations(at(layer), code)).not.toHaveLength(0);
+      }
+    });
 
     it("rejects importing another module's internals", async () => {
       const code = `import { x } from "../../${other}/domain/x.js";`;
@@ -126,6 +154,7 @@ describe.skipIf(owner === undefined)("table ownership rules", () => {
     [ownerAt("application"), read],
     [ownerAt("domain"), read],
     [ownerAt("http"), read],
+    [ownerAt("application"), `const rows = await db.client().${table}.findMany();`],
   ])("rejects %s -> %s", async (file, code) => {
     expect(await tableViolations(file, code)).not.toHaveLength(0);
   });
@@ -134,6 +163,8 @@ describe.skipIf(owner === undefined)("table ownership rules", () => {
     [ownerAt("infra"), read],
     [ownerAt("infra"), `const rows = await tx.${table}.findMany();`],
     ["src/app.ts", `const rows = deps.${table};`],
+    [ownerAt("infra"), `const rows = await db.client().${table}.findMany();`],
+    [ownerAt("infra"), `const rows = await this.db.transactionClient().${table}.findMany();`],
   ])("allows %s -> %s", async (file, code) => {
     expect(await tableViolations(file, code)).toHaveLength(0);
   });
@@ -151,6 +182,8 @@ describe.skipIf(owner === undefined)("table ownership rules", () => {
       read,
       `const rows = await tx.${table}.findMany();`,
       `await this.prisma.${table}.deleteMany();`,
+      `const rows = await db.client().${table}.findMany();`,
+      `const rows = await this.db.transactionClient().${table}.findMany();`,
     ])("rejects its infra -> %s", async (code) => {
       expect(await tableViolations(`src/modules/${stranger}/infra/x.ts`, code)).not.toHaveLength(0);
     });
