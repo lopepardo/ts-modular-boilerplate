@@ -5,11 +5,8 @@ import { createTestApp } from "./support/testApp.js";
 type App = Awaited<ReturnType<typeof createTestApp>>["app"];
 type ErrorBody = { error: Record<string, unknown> };
 
-/** Each describe gets its own app on the real Postgres and deletes only the Books it created. */
-const setup = () =>
-  createTestApp({
-    purge: (prisma, ids) => prisma.book.deleteMany({ where: { id: { in: ids } } }),
-  });
+/** Each describe gets its own app on the dedicated test database, emptied beforehand. */
+const setup = () => createTestApp();
 
 describe("catalog: register and view a book", () => {
   let wiring: Awaited<ReturnType<typeof setup>>;

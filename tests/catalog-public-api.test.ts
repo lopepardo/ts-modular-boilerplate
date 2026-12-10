@@ -1,10 +1,11 @@
 import { randomUUID } from "node:crypto";
-import { afterAll, describe, expect, it } from "vitest";
+import { afterAll, beforeAll, describe, expect, it } from "vitest";
 
 import { loadEnv } from "../src/platform/config/env.js";
 import { createPrismaClient } from "../src/platform/db/client.js";
 import { createDb } from "../src/platform/db/database.js";
 import { createCatalogModule } from "../src/modules/catalog/index.js";
+import { resetDatabase } from "./support/database.js";
 
 describe("catalog public API: getBookStatus", () => {
   const prisma = createPrismaClient(loadEnv());
@@ -14,13 +15,9 @@ describe("catalog public API: getBookStatus", () => {
   });
   const bookId = randomUUID();
 
-  afterAll(async () => {
-    try {
-      await prisma.book.deleteMany({ where: { id: bookId } });
-    } finally {
-      await prisma.$disconnect();
-    }
-  });
+  beforeAll(() => resetDatabase(prisma));
+
+  afterAll(() => prisma.$disconnect());
 
   it("reports an unknown book as not existing", async () => {
     expect(await catalog.getBookStatus(randomUUID())).toEqual({ exists: false });
