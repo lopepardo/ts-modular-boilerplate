@@ -6,8 +6,9 @@ paths:
 
 # Application and domain code
 
-- Use cases are factory functions that receive their dependencies (repository, `generateId`, clock). Never import `prisma`, `fastify` or `zod` here; ESLint enforces it.
-- Layout: `application/{useCases,ports,deps.ts}`, entities in `domain/`. Declare the repository interface in `application/ports/`; implement it in `infra/`. Each use case types its deps as `Pick<ModuleDeps, ...>` with only what it uses.
+- Use cases are factory functions that receive their dependencies (repositories, `generateId`, clock). Never import `fastify`, `zod` or Prisma here; ESLint enforces it.
+- Layout: `application/{useCases/*.ts,<name>UseCases.ts}`, entities in `domain/`. No port interfaces: use cases take the concrete repository from `infra/` (type = `ReturnType<typeof createXRepository>`), with deps typed inline (`{ books, generateId }`). `<name>UseCases.ts` builds the use-case object and exports its type. A repository method annotates its return with the domain type so Prisma types do not leak.
+- `domain/` is pure functions with no I/O and imports nothing else (no other module, `application`, `infra`).
 - Throw `BusinessError` subclasses from `src/shared/errors.ts`; never HTTP statuses.
 - For endpoints, errors and layers, follow the `api-conventions` skill.
 
@@ -20,5 +21,5 @@ No classes in `domain/`; pick by what the piece is. `lending` is the reference.
 - **States with different fields**: a discriminated union (`ActiveLoan | ReturnedLoan`), never optional fields. Not needed while the states share one shape.
 - **Value object**: only when a concept gets rules of its own shared by several entities; same style (immutable type + functions named after it).
 - **Instants** are `Temporal.Instant` (immutable). `Date` appears only in `infra`, at the Prisma boundary. Time enters as a parameter (`now` from the injected `Clock`); the domain never reads the system clock.
-- **A rule over an owner's siblings** (a Member's active Loans): the function receives them and the repository loads and writes atomically (`openLoan`). Every writer goes through that port.
+- **A rule over an owner's siblings** (a Member's active Loans): the function receives them, and the use case runs inside `db.inTransaction`: `lockMember` (`pg_advisory_xact_lock`) → `findActiveByMember` → pure `borrow` → `add`. Every writer of that rule takes the same lock; the unique index is the last guard (`P2002` → `ConflictError`).
 - Unit-test domain code without the database in `tests/domain/`.
