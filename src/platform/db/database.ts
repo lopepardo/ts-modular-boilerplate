@@ -1,0 +1,28 @@
+import { AsyncLocalStorage } from "node:async_hooks";
+
+import type { Prisma, PrismaClient } from "./generated/client.js";
+
+export type Db = {
+  /** The active transaction if there is one, otherwise the root client. Call it inside each method. */
+  client: () => PrismaClient | Prisma.TransactionClient;
+  /** The active transaction; throws outside one. For `pg_advisory_xact_lock`. */
+  transactionClient: () => Prisma.TransactionClient;
+  /** Runs `fn` in a transaction, or joins the one already open. */
+  inTransaction: <T>(fn: () => Promise<T>) => Promise<T>;
+};
+
+/** Wraps the Prisma client so repositories can share a transaction without receiving it. */
+export const createDb = (prisma: PrismaClient): Db => {
+  const storage = new AsyncLocalStorage<Prisma.TransactionClient>();
+
+  return {
+    client: () => storage.getStore() ?? prisma,
+    transactionClient: () => {
+      const tx = storage.getStore();
+      if (!tx) throw new Error("transactionClient() called outside a transaction");
+      return tx;
+    },
+    inTransaction: (fn) =>
+      storage.getStore() ? fn() : prisma.$transaction((tx) => storage.run(tx, fn)),
+  };
+};
