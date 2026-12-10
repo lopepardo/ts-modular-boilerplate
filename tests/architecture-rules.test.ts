@@ -1,4 +1,4 @@
-import { existsSync, readdirSync, readFileSync } from "node:fs";
+import { existsSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { dirname, relative } from "node:path";
 import { ESLint } from "eslint";
 import tseslint from "typescript-eslint";
@@ -126,6 +126,17 @@ describe.skipIf(modules.length === 0)("module boundary rules", () => {
     // Under verbatimModuleSyntax `import { type X }` compiles to `import {}`: it loads the module.
     it("rejects an inline type import, which still loads the module", async () => {
       expect(await violations(app, indexOf(other), "{ type X }")).not.toHaveLength(0);
+    });
+
+    // Every import must resolve, so the test writes a file next to the other module's index.ts.
+    it("rejects a type import from another module's file other than index.ts", async () => {
+      const probe = `src/modules/${other}/boundary-probe.ts`;
+      writeFileSync(probe, "export type X = string;\n");
+      try {
+        expect(await violations(app, probe, "type { X }")).not.toHaveLength(0);
+      } finally {
+        rmSync(probe);
+      }
     });
 
     it("rejects domain importing even a type from another module", async () => {

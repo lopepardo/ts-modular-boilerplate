@@ -17,6 +17,8 @@ Errors that do not come from a module's rules:
 
 ## Conventions
 
-- JSON fields are camelCase; ids are uuids.
-- Timestamps are ISO 8601 in UTC with millisecond precision.
+- JSON fields are camelCase.
+- Ids are UUIDs.
+- Timestamps are ISO 8601 in UTC with millisecond precision; dates without a time are `YYYY-MM-DD`.
+- Money, if any, is an integer amount of cents.
 - List endpoints are not paginated yet: they return every matching row.

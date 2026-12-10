@@ -1,18 +1,14 @@
 ---
 name: api-conventions
-description: REST conventions for this modular API (routes, JSON shape, validation, error format, module layering). Use when creating or modifying endpoints, validations or error responses.
-disable-model-invocation: true
+description: REST conventions for this API (route naming, status codes, error responses, listings, the checklist for changing the API). Use when creating or modifying an endpoint or its error responses.
 ---
 
 Reference implementation: `src/modules/catalog/` (`http/routes.ts`, `application/useCases/registerBook.ts`, `index.ts`), wired in `src/app.ts`. To start a new module, copy `src/modules/catalog/` (the simple module) and adapt it. Public contract: `docs/openapi.json`, generated from the route schemas (error envelope: `docs/api.md`).
 
 ## Naming
 
-- Domain, fields and error messages in **English**.
 - Routes: plural, kebab-case resource (`/books`, `/loans`). Register each module's routes with a `prefix` in `src/app.ts`.
-- JSON in camelCase. Money, if any, is always integer **cents**, never float.
-- Dates in/out are `YYYY-MM-DD`; timestamps are ISO 8601.
-- IDs are UUIDs, validated with `z.uuid()`.
+- Wire format (casing, ids, timestamps, dates, money): `docs/api.md` §Conventions. Validate ids with `z.uuid()`.
 
 In `http/`, send the entity directly when the response schema matches it; add `presenters.ts` only when the DTO differs (e.g. Temporal → ISO). Let errors propagate; never `try/catch` to format responses. Layers and boundaries: `CLAUDE.md` and `.claude/rules/`.
 
@@ -35,4 +31,4 @@ Filters are optional query params validated with Zod. There is no pagination yet
 1. On the route: `tags`, `summary`, `description`, and `errorResponse(...)` listing the error codes of each 4xx status. Use `.describe()` on schema fields whose meaning the constraints do not show.
 2. Run `pnpm openapi` and review the `docs/openapi.json` diff.
 3. Add or adjust tests in `tests/` using `createTestApp()` (`tests/support/testApp.ts`) + `app.inject` against the real Postgres. See `tests/catalog.test.ts`.
-4. Run `pnpm typecheck && pnpm lint && pnpm test`.
+4. Run `pnpm check`.

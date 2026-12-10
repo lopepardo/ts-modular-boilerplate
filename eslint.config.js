@@ -28,8 +28,13 @@ const is = (...types) => ({ element: { type: types } });
 const own = (...types) => ({
   element: { type: types, captured: { module: "{{ from.element.captured.module }}" } },
 });
+/** The `module` element is the whole module folder: name its index.ts explicitly. */
 const otherModuleIndex = {
-  element: { type: "module", captured: { module: "!{{ from.element.captured.module }}" } },
+  element: {
+    type: "module",
+    captured: { module: "!{{ from.element.captured.module }}" },
+    fileInternalPath: "index.ts",
+  },
 };
 const root = { file: { categories: "root" } };
 const platform = { element: { type: "platform" } };

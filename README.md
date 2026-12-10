@@ -25,7 +25,7 @@ Cliente ──► Fastify ──┬─► /books   catalog ──► schema cata
 ```text
 src/
   main.ts                 arranque y apagado ordenado
-  app.ts                  única raíz de composición: crea y conecta los módulos
+  app.ts                  raíz de composición: conecta los módulos entre sí y con la infraestructura
   modules/<modulo>/
     http/                 rutas, esquemas Zod (y presenters solo si el DTO difiere del dominio)
     application/          casos de uso (usan los repositorios de `infra/` directamente)
@@ -43,61 +43,58 @@ CONTEXT.md                vocabulario del dominio (CLAUDE.md y .claude/: instruc
 
 ## Decisiones de arquitectura
 
-### 1. Monolito modular por funcionalidad, con núcleo funcional en lugar de hexagonal
+Cada decisión dice qué se eligió, por qué y qué se descartó; el cómo vive en el archivo enlazado.
 
-El código se organiza por módulo, no por tipo de archivo (`routes/`, `services/`...).
+### 1. Monolito modular con núcleo funcional, no hexagonal
 
-- **Cada módulo expone solo su `index.ts`**, y los módulos nunca se importan entre sí en tiempo de ejecución. Si `lending` necesita algo de `catalog`, importa solo el _tipo_ de su API pública (`import type`) y `app.ts` le entrega la instancia. La dependencia se ve en un solo lugar y no hay ciclos.
-- **`application` no conoce el framework** (`http`, `fastify`, `zod`, Prisma, `pg`), pero sí usa los repositorios concretos de `infra/`: no hay una interfaz por repositorio, porque cada uno tiene una sola implementación y los tests usan la base real.
-- **`domain` es un núcleo funcional:** funciones puras sin I/O, que no importan nada más. La separación entre dominio y tecnología se logra con funciones puras, no con interfaces escritas a mano.
-- **ESLint lo hace cumplir y las reglas tienen tests** (`tests/architecture-rules.test.ts`): una regla que solo vive en un documento termina rompiéndose.
-- **En `domain/`, datos inmutables y funciones; nunca clases.** `Loan` es un tipo `Readonly` con un _brand_ no exportado: solo nace de `borrow` (aplica las reglas) o de `rehydrateLoan` (solo `infra`). Los instantes son `Temporal.Instant`; un dato sin reglas es un `type` plano (`Book`). Es el mismo estilo de funciones que ya usan los casos de uso, repositorios y rutas.
-- **Un módulo empieza simple** (casos de uso, repositorio y un `type`). El _brand_ y las funciones con reglas llegan cuando aparece una regla de negocio real.
+El código se organiza por módulo, no por tipo de archivo.
 
-Descartado: capas horizontales globales (mezclan los módulos), hexagonal como regla general (un puerto por repositorio es ceremonia sin segunda implementación) y entidades como clases (obligan a reconstruir instancias en cada frontera, porque Prisma y JSON usan objetos planos).
+- **Un módulo solo se usa por su `index.ts`.** Entre módulos solo hay `import type`; `app.ts` entrega las instancias, así que no hay ciclos en ejecución.
+- **Sin puertos:** `application` usa los repositorios de `infra/` directamente (tienen una sola implementación y los tests usan la base real), pero no importa `fastify`, `zod`, Prisma ni `pg`.
+- **`domain` tiene solo datos inmutables y funciones puras:** sin clases ni I/O, y del repo solo importa `shared/`. Una entidad nace y cambia solo por sus funciones (`borrow`, `giveBack`). Estilo: `.claude/rules/application.md`.
+- **Un módulo empieza simple** (casos de uso, repositorio y un `type`); las funciones con reglas llegan con la primera regla real.
+- **ESLint hace cumplir las importaciones, con tests**, porque una regla que solo vive en un documento termina rompiéndose. Lo que ESLint no ve lo revisa el agente `revisor`.
+
+Descartado: capas horizontales (mezclan los módulos), un puerto por repositorio (ceremonia sin segunda implementación), clases (Prisma y JSON dan objetos planos: habría que reconstruirlas en cada frontera) y un _brand_ en la entidad (no impide copiarla con otro estado y exige un cast al leerla).
 
 ### 2. Inyección de dependencias con funciones, sin contenedor
 
-Los casos de uso son funciones que reciben sus dependencias como argumento; no hay contenedor ni decoradores.
+Los casos de uso son funciones que reciben sus dependencias, y TypeScript verifica el grafo completo.
 
-- **`src/app.ts` es el único lugar que crea dependencias concretas.** El flujo se lee en un archivo y TypeScript lo verifica.
-- **El reloj y el generador de ids también se inyectan:** tests deterministas, sin `Date.now()` ni singletons ocultos.
-- **`buildApp` está separado de `main.ts`** para probar con `app.inject` sin abrir un puerto.
+- **Tres niveles de cableado:** `main.ts` crea lo del proceso (configuración, cliente de Prisma); `app.ts`, lo compartido (`db`, reloj, ids), y conecta los módulos; cada `index.ts` arma sus propias capas.
+- **El reloj y el generador de ids se inyectan:** ni el dominio ni los casos de uso leen la hora ni generan ids. Los tests que dependen del tiempo fijan el reloj; los ids siguen siendo aleatorios.
+- **`buildApp` va aparte de `main.ts`** para probar con `app.inject` sin abrir un puerto.
 
-### 3. Datos propios por módulo: un schema de Postgres por módulo y sin llaves foráneas entre módulos
+### 3. Cada módulo es dueño de sus datos: un schema por módulo, sin FK entre módulos
 
-Un solo proceso y una sola base de datos, y cada módulo es dueño de sus tablas. El objetivo es que se vea quién es dueño de qué y que un módulo no dependa de los datos de otro, no preparar cada módulo para separarlo: poder extraerlo algún día es una ventaja, no un requisito de diseño.
+Una sola base. El objetivo es que se vea quién es dueño de qué y que ningún módulo dependa de los datos de otro, no preparar la extracción (que empezaría con `pg_dump -n <modulo>`).
 
-- **Un schema de Postgres y un archivo `.prisma` por módulo.** Si algún día hubiera que extraerlo, empezaría con `pg_dump -n <modulo>`.
-- **Sin FK, relaciones ni joins entre módulos:** el id de otro módulo es una columna normal. Como la base no lo garantiza, el código verifica que exista (pidiéndoselo a la API del otro módulo) y usa borrado lógico en vez de borrar filas referenciadas.
-- **Cada módulo es el único que lee y escribe sus tablas.** ESLint rechaza `prisma.<modelo>` fuera del `infra/` del dueño (heurística: no detecta alias ni SQL crudo).
-- **La integridad se mueve, no desaparece:** dentro de un módulo la garantiza la base (FK, `UNIQUE`, índices parciales); entre módulos, el código.
-- **La transacción compartida es una excepción documentada.** `db.inTransaction(fn)` (`platform/db/database.ts`) abre una transacción que los repositorios de cualquier módulo comparten vía `db.client()`, que se llama dentro de cada método, nunca en la fábrica. Si se necesita a menudo, la frontera está mal: rediseña o reacciona con un evento (decisión 4).
-- **Los triggers** son solo técnicos (`updatedAt`, auditoría); las reglas de negocio viven en el código.
+- **Un schema de Postgres y un `.prisma` por módulo.** Solo el `infra/` del dueño usa sus tablas (ESLint; heurística que no ve alias ni SQL crudo).
+- **Entre módulos, ids sin FK ni joins.** Los datos de otro módulo se piden a su API pública, también en reportes; antes de guardar un id ajeno se verifica que exista, y lo referenciado se borra de forma lógica. Esa verificación es una foto, no una garantía: si una regla entre módulos debe cumplirse siempre, esos datos son de un mismo módulo.
+- **Dentro de un módulo, la integridad la garantiza la base** (FK, `UNIQUE`, índices parciales), también para reglas de negocio con concurrencia (un préstamo activo por Book). Triggers, solo técnicos (`updatedAt`, auditoría).
+- **Una transacción entre módulos es una excepción** (`db.inTransaction`; reglas en `src/platform/db/database.ts`). Llamar a otro módulo dentro de ella lo une sin avisar. Si se repite, la frontera está mal o toca un evento (decisión 4).
 
-Descartado: una FK entre módulos (filtra la dependencia al schema ajeno y borrar un módulo rompe `prisma generate`) y todo en `public` (la propiedad de cada tabla solo se vería en el nombre de un archivo).
+Descartado: FK entre módulos (acopla al schema ajeno y borrar un módulo rompe `prisma generate`) y todo en `public` (la propiedad solo se vería en un nombre de archivo).
 
-### 4. Escalera de evolución: agregar maquinaria distribuida solo cuando aparezca la necesidad
+### 4. Escalera de evolución: maquinaria distribuida solo con un disparador real
 
-Extraer un módulo nunca es gratis (llamadas de red que fallan, datos en otra base, un broker para los eventos), así que cada pieza se agrega **solo cuando su disparador es real**.
+Cada pieza distribuida cuesta (red que falla, datos en otra base, un broker), así que se agrega solo cuando su disparador existe.
 
-| Paso                | Disparador                                                         | Qué agregar                                                                                                                      |
-| ------------------- | ------------------------------------------------------------------ | -------------------------------------------------------------------------------------------------------------------------------- |
-| 1. Hoy              | Los módulos solo necesitan respuestas unos de otros                | Schema propio, ids en vez de FK, llamadas síncronas a la API pública del otro módulo, transacción compartida solo como excepción |
-| 2. Reacción         | "Cuando pasa X en A, B debe hacer Y"                               | Eventos en memoria: A publica y `app.ts` suscribe a B (solo para efectos secundarios, no para reglas)                            |
-| 3. Reacción durable | La reacción no puede perderse si el proceso muere                  | Tabla _outbox_ en el schema de A: guarda el cambio y el evento en la misma transacción, y un relay lo entrega después            |
-| 4. Extracción       | Un módulo necesita escalar, desplegarse o tener dueño por separado | Mover su schema a su propia base, cambiar el adaptador de `app.ts` por un cliente HTTP y publicar el outbox en un broker         |
+| Paso                | Disparador                                                   | Qué agregar                                                                           |
+| ------------------- | ------------------------------------------------------------ | ------------------------------------------------------------------------------------- |
+| 1. Hoy              | Los módulos solo necesitan respuestas unos de otros          | Lo de la decisión 3 y llamadas síncronas a la API pública                             |
+| 2. Reacción         | "Cuando pasa X en A, B debe hacer Y"                         | Eventos en memoria que conecta `app.ts`, solo para efectos secundarios                |
+| 3. Reacción durable | La reacción no puede perderse si el proceso muere            | _Outbox_ en el schema de A (cambio y evento en una transacción) y un relay            |
+| 4. Extracción       | Un módulo necesita escalar, desplegarse o tener dueño aparte | Su schema a otra base, un cliente HTTP en `app.ts` y el outbox publicado en un broker |
 
-Si un caso de uso necesita escribir en dos módulos de forma atómica, primero cuestiona la frontera; si se sostiene, usa `db.inTransaction` (paso 1) o un evento para los efectos secundarios. Los reportes que cruzan módulos leen por la API pública de cada módulo, nunca con joins entre schemas.
+### 5. Tests contra Postgres real, en una base propia
 
-### 5. Tests contra Postgres real y una base de datos propia
+Los tests de los módulos usan la app real y Postgres: sin repositorios en memoria ni mocks de la base.
 
-Los tests levantan la app real sobre el Postgres local: sin repositorios en memoria, Prisma falso ni `vi.mock` de la base.
-
-- **Se gana** que los tests ejercitan lo mismo que producción (migraciones y restricciones incluidas; un índice único parcial se prueba con peticiones concurrentes) y que no hay dos implementaciones de cada repositorio que puedan divergir.
-- **Se paga** con necesitar Postgres levantado y con que los archivos de test corran uno a la vez.
-- **Los tests usan su propia base (`<DB_NAME>_test`):** `globalSetup` la crea si no existe y le aplica las migraciones, y `createTestApp()` (`tests/support/testApp.ts`) trunca las tablas de los módulos al empezar. Los datos de desarrollo nunca se tocan, y `resetDatabase` se niega a correr si la base no termina en `_test`.
-- **Excepción:** `tests/domain/` prueba el dominio puro sin base de datos ni app.
+- **Se gana** probar lo mismo que en producción (migraciones, restricciones, concurrencia) sin dos implementaciones por repositorio.
+- **Se paga** con tener Postgres levantado y correr los archivos de test en serie.
+- **La base es `<DB_NAME>_test`, para no tocar los datos de desarrollo:** se crea, se migra y se vacía sola, y el vaciado rechaza cualquier otra base. Uso: `.claude/rules/tests.md`.
+- **Excepción:** `tests/domain/` prueba el dominio sin base ni app.
 
 ## Cómo usarla
 
@@ -116,7 +113,7 @@ pnpm dev                        # http://localhost:3000/health
 
 Otros comandos: `pnpm test -- tests/lending.test.ts` (un solo archivo), `pnpm typecheck`, `pnpm lint`, `pnpm format`, `pnpm build` y `pnpm start`. Tras cada cambio en `prisma/schema/*.prisma`, repite `pnpm db:generate`.
 
-Antes de dar algo por terminado: `pnpm typecheck && pnpm lint && pnpm test`. Si cambias un endpoint o un código de error, ejecuta `pnpm openapi`, revisa el diff de `docs/openapi.json` y actualiza el test. En desarrollo (`APP_ENV=development`), Swagger UI está en `http://localhost:3000/docs`; en producción no se sirve.
+Antes de dar algo por terminado: `pnpm check` (typecheck, lint y tests). Si cambias un endpoint o un código de error, ejecuta `pnpm openapi`, revisa el diff de `docs/openapi.json` y actualiza el test. En desarrollo (`APP_ENV=development`), Swagger UI está en `http://localhost:3000/docs`; en producción no se sirve.
 
 Las variables de entorno se validan al arrancar y el proceso falla rápido si alguna es inválida. Están documentadas en `.env.example`.
 

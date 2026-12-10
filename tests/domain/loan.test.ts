@@ -6,7 +6,6 @@ import {
   isOverdue,
   MAX_ACTIVE_LOANS,
   type Loan,
-  type LoanProps,
 } from "../../src/modules/lending/domain/loan.js";
 import { ConflictError } from "../../src/shared/errors.js";
 
@@ -114,11 +113,8 @@ describe("giveBack", () => {
   });
 });
 
-// Compile-time guarantees, checked by `pnpm typecheck`; never called.
-export const loanTypeGuarantees = (loan: Loan, props: LoanProps) => {
-  // @ts-expect-error a Loan cannot be written by hand: it needs the brand from `borrow`
-  const forged: Loan = { ...props };
-  // @ts-expect-error a Loan is readonly
+// Compile-time guarantee, checked by `pnpm typecheck`; never called.
+export const loanTypeGuarantees = (loan: Loan) => {
+  // @ts-expect-error a Loan is readonly: a change is a new Loan from a transition like `giveBack`
   loan.status = "returned";
-  return forged;
 };

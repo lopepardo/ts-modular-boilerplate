@@ -2,8 +2,11 @@ import { ConflictError } from "../../../shared/errors.js";
 
 export type LoanStatus = "active" | "returned";
 
-/** The stored shape of a Loan: what `rehydrateLoan` takes. */
-export type LoanProps = Readonly<{
+/**
+ * The lending of a Book to a Member. Immutable: `borrow` creates one by applying the rules and
+ * `giveBack` is its only transition; `infra` maps stored rows to this shape.
+ */
+export type Loan = Readonly<{
   id: string;
   bookId: string;
   memberId: string;
@@ -11,11 +14,6 @@ export type LoanProps = Readonly<{
   borrowedAt: Temporal.Instant;
   dueDate: Temporal.Instant;
 }>;
-
-declare const checked: unique symbol; // not exported: only this file can brand a Loan
-
-/** The lending of a Book to a Member. Only `borrow` and `rehydrateLoan` create one. */
-export type Loan = LoanProps & { readonly [checked]: true };
 
 /** A Loan is due this many days after it starts. */
 export const LOAN_PERIOD_DAYS = 14;
@@ -56,7 +54,7 @@ export const borrow = (
     status: "active",
     borrowedAt: input.now,
     dueDate: input.now.add({ hours: LOAN_PERIOD_DAYS * 24 }),
-  } as Loan;
+  };
 };
 
 /** Only an `active` Loan can be returned; `returned` is final. */
@@ -66,6 +64,3 @@ export const giveBack = (loan: Loan): Loan => {
   }
   return { ...loan, status: "returned" };
 };
-
-/** Rebuilds a stored Loan without re-applying the rules. For `infra` only. */
-export const rehydrateLoan = (props: LoanProps): Loan => props as Loan;

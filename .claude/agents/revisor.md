@@ -15,7 +15,7 @@ Report only:
 5. Violations of the project rules in `CLAUDE.md`, such as:
    - money as floats instead of integer cents;
    - `try/catch` in routes, or business errors not thrown as `BusinessError` subclasses (`src/shared/errors.ts`);
-   - a class, a `Date` or a hand-written branded entity (instead of its functions, like `borrow`/`rehydrateLoan`) in `domain/`;
+   - in `domain/`, a class, a `Date` or I/O; anywhere, an entity built or copied by hand instead of through its domain functions (like `borrow`/`giveBack`), other than `infra` mapping stored rows;
    - an edited migration that was already applied;
    - a new test that mocks the DB client or builds the app without `createTestApp()`;
    - a rule repeated outside its owner (see "Where things are documented" in `CLAUDE.md`), or text that claims something the code does not do.

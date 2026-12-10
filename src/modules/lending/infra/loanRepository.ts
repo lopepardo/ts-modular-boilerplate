@@ -1,7 +1,7 @@
 import { Prisma } from "../../../platform/db/generated/client.js";
 import type { Db } from "../../../platform/db/database.js";
 import { ConflictError } from "../../../shared/errors.js";
-import { rehydrateLoan, type Loan, type LoanStatus } from "../domain/loan.js";
+import type { Loan, LoanStatus } from "../domain/loan.js";
 
 type LoanRow = {
   id: string;
@@ -17,13 +17,12 @@ export type LoanFilter = {
   status?: LoanStatus;
 };
 
-const toLoan = (row: LoanRow): Loan => {
-  return rehydrateLoan({
-    ...row,
-    borrowedAt: row.borrowedAt.toTemporalInstant(),
-    dueDate: row.dueDate.toTemporalInstant(),
-  });
-};
+/** Maps a stored row without re-applying the rules: they held when the Loan was written. */
+const toLoan = (row: LoanRow): Loan => ({
+  ...row,
+  borrowedAt: row.borrowedAt.toTemporalInstant(),
+  dueDate: row.dueDate.toTemporalInstant(),
+});
 
 const toDate = (instant: Temporal.Instant) => new Date(instant.epochMilliseconds);
 

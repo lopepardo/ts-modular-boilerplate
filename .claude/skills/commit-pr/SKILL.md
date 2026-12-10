@@ -9,7 +9,7 @@ Current state:
 !`git status --short`
 !`git diff --stat`
 
-1. Run `pnpm typecheck && pnpm lint && pnpm test`. Stop and report if anything fails. If endpoint behavior changed, review the `docs/openapi.json` diff (`pnpm openapi`).
+1. Run `pnpm check`. Stop and report if anything fails. If endpoint behavior changed, review the `docs/openapi.json` diff (`pnpm openapi`).
 2. If on `main`, create a branch first: `feat/<short-kebab-name>` or `fix/<short-kebab-name>`.
 3. Review the diff and group the changes into one coherent commit. Stage files by name; never commit `.env` or anything gitignored. If a new env var was added, check that `.env.example` and `src/platform/config/env.ts` document it.
 4. Write the message in English with Conventional Commits (`feat:`, `fix:`, `chore:`, `docs:`, `test:`, `refactor:`), imperative and lowercase, under 72 characters in the subject. User hint: $ARGUMENTS
