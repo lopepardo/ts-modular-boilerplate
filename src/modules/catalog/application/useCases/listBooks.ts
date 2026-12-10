@@ -1,10 +1,9 @@
 import type { Book } from "../../domain/book.js";
-import type { CatalogDeps } from "../deps.js";
-import type { BookFilter } from "../ports/bookRepository.js";
+import type { BookFilter, BookRepository } from "../../infra/bookRepository.js";
 
 export type ListBooks = (filter: BookFilter) => Promise<Book[]>;
 
 /** Lists every Book, narrowed by the optional search criteria. */
-export const listBooksUseCase = ({ repository }: Pick<CatalogDeps, "repository">): ListBooks => {
-  return (filter) => repository.search(filter);
+export const listBooksUseCase = (deps: { books: BookRepository }): ListBooks => {
+  return (filter) => deps.books.search(filter);
 };

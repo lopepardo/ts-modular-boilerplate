@@ -30,5 +30,3 @@ export const BookResponseSchema = z.object({
 });
 
 export const BookListResponseSchema = z.array(BookResponseSchema);
-
-export type BookResponse = z.infer<typeof BookResponseSchema>;

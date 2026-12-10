@@ -1,11 +1,7 @@
 import type { FastifyPluginAsync } from "fastify";
 import type { ZodTypeProvider } from "fastify-type-provider-zod";
 
-import type { GetBook } from "../application/useCases/getBook.js";
-import type { ListBooks } from "../application/useCases/listBooks.js";
-import type { RegisterBook } from "../application/useCases/registerBook.js";
-import type { RetireBook } from "../application/useCases/retireBook.js";
-import { presentBook } from "./presenters.js";
+import type { CatalogUseCases } from "../application/catalogUseCases.js";
 import {
   BookListResponseSchema,
   BookParamsSchema,
@@ -14,12 +10,7 @@ import {
   NewBookSchema,
 } from "./schemas.js";
 
-export const bookRoutes = (deps: {
-  registerBook: RegisterBook;
-  getBook: GetBook;
-  listBooks: ListBooks;
-  retireBook: RetireBook;
-}): FastifyPluginAsync => {
+export const bookRoutes = (useCases: CatalogUseCases): FastifyPluginAsync => {
   return async (instance) => {
     const app = instance.withTypeProvider<ZodTypeProvider>();
 
@@ -32,9 +23,8 @@ export const bookRoutes = (deps: {
         },
       },
       async (request, reply) => {
-        const book = await deps.registerBook(request.body);
-        const result = presentBook(book);
-        return reply.code(201).send(result);
+        const book = await useCases.registerBook(request.body);
+        return reply.code(201).send(book);
       },
     );
 
@@ -48,14 +38,13 @@ export const bookRoutes = (deps: {
       },
       async (request, reply) => {
         const { title, author, isbn, retired } = request.query;
-        const books = await deps.listBooks({
+        const books = await useCases.listBooks({
           ...(title !== undefined && { title }),
           ...(author !== undefined && { author }),
           ...(isbn !== undefined && { isbn }),
           ...(retired !== undefined && { retired }),
         });
-        const result = books.map(presentBook);
-        return reply.code(200).send(result);
+        return reply.code(200).send(books);
       },
     );
 
@@ -68,9 +57,8 @@ export const bookRoutes = (deps: {
         },
       },
       async (request, reply) => {
-        const book = await deps.getBook(request.params.id);
-        const result = presentBook(book);
-        return reply.code(200).send(result);
+        const book = await useCases.getBook(request.params.id);
+        return reply.code(200).send(book);
       },
     );
 
@@ -83,9 +71,8 @@ export const bookRoutes = (deps: {
         },
       },
       async (request, reply) => {
-        const book = await deps.retireBook(request.params.id);
-        const result = presentBook(book);
-        return reply.code(200).send(result);
+        const book = await useCases.retireBook(request.params.id);
+        return reply.code(200).send(book);
       },
     );
   };

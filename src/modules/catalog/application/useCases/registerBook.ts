@@ -1,5 +1,6 @@
+import type { IdGenerator } from "../../../../shared/ids.js";
 import type { Book } from "../../domain/book.js";
-import type { CatalogDeps } from "../deps.js";
+import type { BookRepository } from "../../infra/bookRepository.js";
 
 export type RegisterBook = (input: {
   title: string;
@@ -8,12 +9,12 @@ export type RegisterBook = (input: {
 }) => Promise<Book>;
 
 /** Every registration creates a new Book, even for an ISBN already present. */
-export const registerBookUseCase = ({
-  repository,
-  generateId,
-}: Pick<CatalogDeps, "repository" | "generateId">): RegisterBook => {
+export const registerBookUseCase = (deps: {
+  books: BookRepository;
+  generateId: IdGenerator;
+}): RegisterBook => {
   return (input) => {
-    const id = generateId();
-    return repository.add({ id, ...input, retired: false });
+    const id = deps.generateId();
+    return deps.books.add({ id, ...input, retired: false });
   };
 };
