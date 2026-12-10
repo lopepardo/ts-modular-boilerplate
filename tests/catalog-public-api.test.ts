@@ -3,12 +3,13 @@ import { afterAll, describe, expect, it } from "vitest";
 
 import { loadEnv } from "../src/platform/config/env.js";
 import { createPrismaClient } from "../src/platform/db/client.js";
-import { createCatalogModule, createPrismaBookRepository } from "../src/modules/catalog/index.js";
+import { createDb } from "../src/platform/db/database.js";
+import { createCatalogModule } from "../src/modules/catalog/index.js";
 
 describe("catalog public API: getBookStatus", () => {
   const prisma = createPrismaClient(loadEnv());
   const catalog = createCatalogModule({
-    repository: createPrismaBookRepository(prisma),
+    db: createDb(prisma),
     generateId: () => randomUUID(),
   });
   const bookId = randomUUID();

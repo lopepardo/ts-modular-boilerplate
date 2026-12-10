@@ -1,10 +1,11 @@
 import type { PrismaClient } from "./platform/db/client.js";
+import { createDb } from "./platform/db/database.js";
 import { createServer, type ServerConfig } from "./platform/http/createServer.js";
 
 import { systemClock, type Clock } from "./shared/clock.js";
 import { uuidGenerator, type IdGenerator } from "./shared/ids.js";
 
-import { createCatalogModule, createPrismaBookRepository } from "./modules/catalog/index.js";
+import { createCatalogModule } from "./modules/catalog/index.js";
 import { createLendingModule, createPrismaLoanRepository } from "./modules/lending/index.js";
 
 export type AppDeps = {
@@ -21,10 +22,9 @@ export const buildApp = async (deps: AppDeps) => {
 
   const app = await createServer(config);
 
-  const catalog = createCatalogModule({
-    generateId,
-    repository: createPrismaBookRepository(prisma),
-  });
+  const db = createDb(prisma);
+
+  const catalog = createCatalogModule({ db, generateId });
   await app.register(catalog.routes, { prefix: "/books" });
 
   const lending = createLendingModule({
