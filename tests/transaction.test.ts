@@ -43,6 +43,8 @@ describe("createDb", () => {
   });
 
   it("joins the outer transaction when nested, so the outer rollback undoes both", async () => {
+    const before = await count();
+    const start = ids.length;
     await expect(
       db.inTransaction(async () => {
         await createBook();
@@ -50,7 +52,8 @@ describe("createDb", () => {
         throw new Error("boom");
       }),
     ).rejects.toThrow("boom");
-    expect(await count()).toBe(1);
+    expect(ids.length - start).toBe(2);
+    expect(await count()).toBe(before);
   });
 
   it("throws from transactionClient() outside a transaction", () => {
