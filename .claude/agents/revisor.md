@@ -15,7 +15,7 @@ Report only:
 5. Violations of the project rules in `CLAUDE.md`, such as:
    - money as floats instead of integer cents;
    - `try/catch` in routes, or business errors not thrown as `BusinessError` subclasses (`src/shared/errors.ts`);
-   - Prisma, Fastify or Zod leaking into `application`/`domain`, or a module importing another module (even its `index.ts`) instead of declaring a port adapted in `app.ts`;
+   - Prisma, Fastify or Zod leaking into `application`/`domain`, or a module importing another module at runtime (only `import type` of its `index.ts` is allowed; `app.ts` wires it);
    - a class, a `Date` or a hand-written branded entity (instead of its functions, like `borrow`/`rehydrateLoan`) in `domain/`;
    - a module reading or writing another module's tables;
    - an API change (routes, fields, status or error codes) without a matching update to `docs/api.md`;
