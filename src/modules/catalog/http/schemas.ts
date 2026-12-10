@@ -11,13 +11,26 @@ export const BookParamsSchema = z.object({ id: z.uuid() });
 
 /** Optional search criteria for listing books; `retired` arrives as the text "true" or "false". */
 export const BookQuerySchema = z.object({
-  title: z.string().trim().min(1).max(200).optional(),
-  author: z.string().trim().min(1).max(200).optional(),
-  isbn: z.string().trim().min(1).max(32).optional(),
+  title: z
+    .string()
+    .trim()
+    .min(1)
+    .max(200)
+    .optional()
+    .describe("Part of the title, case-insensitive."),
+  author: z
+    .string()
+    .trim()
+    .min(1)
+    .max(200)
+    .optional()
+    .describe("Part of the author, case-insensitive."),
+  isbn: z.string().trim().min(1).max(32).optional().describe("Exactly this ISBN."),
   retired: z
     .enum(["true", "false"])
     .transform((value) => value === "true")
-    .optional(),
+    .optional()
+    .describe("`true` for Retired Books only, `false` for the others."),
 });
 
 /** Response contract for a book: the only shape that leaves the API. */

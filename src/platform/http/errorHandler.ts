@@ -2,6 +2,7 @@ import type { FastifyReply, FastifyRequest } from "fastify";
 import { isResponseSerializationError } from "fastify-type-provider-zod";
 
 import { toErrorResponse } from "./errorMapper.js";
+import type { ErrorBody } from "./errorSchemas.js";
 
 export const errorHandler = (error: unknown, request: FastifyRequest, reply: FastifyReply) => {
   const { status, code, message, details } = toErrorResponse(error);
@@ -19,12 +20,13 @@ export const errorHandler = (error: unknown, request: FastifyRequest, reply: Fas
     request.log.info({ status, code }, "Request failed");
   }
 
-  return reply.code(status).send({
+  const body: ErrorBody = {
     error: {
       code,
       message,
       ...(details && { details }),
       traceId: request.id,
     },
-  });
+  };
+  return reply.code(status).send(body);
 };

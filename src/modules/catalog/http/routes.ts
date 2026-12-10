@@ -1,6 +1,7 @@
 import type { FastifyPluginAsync } from "fastify";
 import type { ZodTypeProvider } from "fastify-type-provider-zod";
 
+import { errorResponse } from "../../../platform/http/errorSchemas.js";
 import type { CatalogUseCases } from "../application/catalogUseCases.js";
 import {
   BookListResponseSchema,
@@ -18,8 +19,12 @@ export const bookRoutes = (useCases: CatalogUseCases): FastifyPluginAsync => {
       "/",
       {
         schema: {
+          tags: ["Books"],
+          summary: "Register a Book",
+          description:
+            "Every call creates a new Book, even with an ISBN that is already registered.",
           body: NewBookSchema,
-          response: { 201: BookResponseSchema },
+          response: { 201: BookResponseSchema, 400: errorResponse("VALIDATION_ERROR") },
         },
       },
       async (request, reply) => {
@@ -32,8 +37,12 @@ export const bookRoutes = (useCases: CatalogUseCases): FastifyPluginAsync => {
       "/",
       {
         schema: {
+          tags: ["Books"],
+          summary: "List Books",
+          description:
+            "Filters combine with AND. Ordered by `title`, then `id`. Not paginated yet: returns every matching row.",
           querystring: BookQuerySchema,
-          response: { 200: BookListResponseSchema },
+          response: { 200: BookListResponseSchema, 400: errorResponse("VALIDATION_ERROR") },
         },
       },
       async (request, reply) => {
@@ -52,8 +61,14 @@ export const bookRoutes = (useCases: CatalogUseCases): FastifyPluginAsync => {
       "/:id",
       {
         schema: {
+          tags: ["Books"],
+          summary: "View a Book",
           params: BookParamsSchema,
-          response: { 200: BookResponseSchema },
+          response: {
+            200: BookResponseSchema,
+            400: errorResponse("VALIDATION_ERROR"),
+            404: errorResponse("BOOK_NOT_FOUND"),
+          },
         },
       },
       async (request, reply) => {
@@ -66,8 +81,16 @@ export const bookRoutes = (useCases: CatalogUseCases): FastifyPluginAsync => {
       "/:id/retire",
       {
         schema: {
+          tags: ["Books"],
+          summary: "Retire a Book",
+          description:
+            "Takes the Book out of circulation. It stays in the catalog and can still be viewed: Books are never deleted. Idempotent: retiring a Book that is already Retired succeeds and changes nothing.",
           params: BookParamsSchema,
-          response: { 200: BookResponseSchema },
+          response: {
+            200: BookResponseSchema,
+            400: errorResponse("VALIDATION_ERROR"),
+            404: errorResponse("BOOK_NOT_FOUND"),
+          },
         },
       },
       async (request, reply) => {
