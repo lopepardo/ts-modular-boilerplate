@@ -1,217 +1,120 @@
 // ESLint flat config. Order matters: later entries override earlier ones.
 import js from "@eslint/js";
+import boundaries from "eslint-plugin-boundaries";
 import { readdirSync, readFileSync } from "node:fs";
 import tseslint from "typescript-eslint";
-
-// --- 1. Discovery -----------------------------------------------------------
-
-const modulesDir = `${import.meta.dirname}/src/modules`;
-
-/** Every folder in src/modules is a module. */
-const modules = readdirSync(modulesDir, { withFileTypes: true })
-  .filter((entry) => entry.isDirectory())
-  .map((entry) => entry.name);
 
 /** Files that get the TypeScript-aware rules. */
 const tsFiles = ["src/**/*.ts", "tests/**/*.ts"];
 
-// --- 2. Import rules: one restricted pattern each ---------------------------
+// --- 1. Architecture: who may import whom -----------------------------------
+// Each folder is an element. `boundaries/dependencies` rejects every import that no policy allows;
+// policies are read in order and the last one that matches an import decides.
 
-/** Outside the modules (app.ts, main.ts), only a module's `index.js` may be imported. */
-const internalsOf = (name) => ({
-  group: [`**/${name}/**`, `!**/${name}/index.js`],
-  message: `Import ${name} only through its public entry point (index.ts).`,
+const elements = [
+  { type: "http", pattern: "src/modules/*/http", capture: ["module"] },
+  { type: "application", pattern: "src/modules/*/application", capture: ["module"] },
+  { type: "domain", pattern: "src/modules/*/domain", capture: ["module"] },
+  { type: "infra", pattern: "src/modules/*/infra", capture: ["module"] },
+  { type: "module", pattern: "src/modules/*", capture: ["module"] }, // its index.ts
+  { type: "platform", pattern: "src/platform/*", capture: ["part"] }, // config, db, http, logging
+  { type: "shared", pattern: "src/shared" },
+  { type: "tests", pattern: "tests" },
+];
+/** The composition root is two files, not a folder. */
+const files = [{ category: "root", pattern: "src/{app,main}.ts" }];
+
+const is = (...types) => ({ element: { type: types } });
+const own = (...types) => ({
+  element: { type: types, captured: { module: "{{ from.element.captured.module }}" } },
 });
+const otherModuleIndex = {
+  element: { type: "module", captured: { module: "!{{ from.element.captured.module }}" } },
+};
+const root = { file: { categories: "root" } };
+const platform = { element: { type: "platform" } };
+const platformButConfig = { element: { type: "platform", captured: { part: "!config" } } };
+const transaction = {
+  element: { type: "platform", captured: { part: "db" }, fileInternalPath: "database.ts" },
+};
+const vendors = ["fastify", "fastify-*", "@fastify/*", "@prisma/*", "pg", "pg-*", "zod"];
 
-/** Another module's internals are never importable; only its `index.js` is, and only as a type. */
-const anotherModuleInternals = (name) => ({
-  group: [`**/${name}/**`, `!**/${name}/index.js`],
-  message: `Do not import internals of module ${name}; use its index.ts.`,
-});
+const policies = [
+  // Anyone: packages (vendors are banned from application/domain at the end) and shared.
+  {
+    allow: { to: [{ module: { origin: ["external", "core"] } }, { element: { type: "shared" } }] },
+  },
+  { from: root, allow: { to: [root, is("module"), platform] } },
+  { from: is("tests"), allow: { to: [root, is("tests", "module", "domain"), platform] } },
+  { from: is("platform"), allow: { to: platform } },
+  // Inside a module: index.ts wires the layers; http -> application -> infra; all of them -> domain.
+  {
+    from: is("module"),
+    allow: { to: [own("http", "application", "infra", "domain"), platformButConfig] },
+  },
+  { from: is("http"), allow: { to: [own("http", "application", "domain"), platformButConfig] } },
+  {
+    from: is("application"),
+    allow: { to: [own("application", "infra", "domain"), transaction] },
+  },
+  { from: is("infra"), allow: { to: [own("infra", "domain"), platformButConfig] } },
+  { from: is("domain"), allow: { to: own("domain") } },
+  // Another module: only its index.ts and only `import type`; app.ts passes the instance.
+  {
+    from: is("module", "http", "application", "infra"),
+    dependency: { kind: "type" },
+    allow: { to: otherModuleIndex },
+  },
+  {
+    from: is("application", "domain"),
+    disallow: { to: { module: { origin: "external", source: vendors } } },
+    message: "fastify, prisma, pg and zod belong in http or infra, not in application or domain.",
+  },
+];
 
-const anotherModuleIndex = (name) => ({
-  group: [`**/${name}/index.js`],
-  allowTypeImports: true,
-  message: `Import only types from module ${name}; wire its runtime values in app.ts.`,
-});
-
-/** domain/ is pure: it does not even take types from another module. */
-const anotherModule = (name) => ({
-  group: [`**/${name}/**`],
-  message: `domain code must not import module ${name}.`,
-});
-
-const httpLayer = {
-  group: ["**/http", "**/http/**"],
-  message: "application and domain code must not import from http.",
+const architecture = {
+  files: tsFiles,
+  plugins: { boundaries },
+  settings: {
+    "boundaries/elements": elements,
+    "boundaries/files": files,
+    "boundaries/legacy-templates": false,
+    "import/resolver": { typescript: { project: "./tsconfig.eslint.json" } },
+  },
+  rules: {
+    "boundaries/dependencies": [
+      "error",
+      { default: "disallow", checkAllOrigins: true, checkUnknownLocals: true, policies },
+    ],
+    "boundaries/no-unknown-files": "error",
+  },
 };
 
-const infraLayer = {
-  group: ["**/infra", "**/infra/**"],
-  message: "domain code must not import from infra.",
-};
-
-/** application may use platform/db (the transaction handle) but nothing web- or process-related. */
-const platformAdapters = {
-  group: [
-    "**/platform/http",
-    "**/platform/http/**",
-    "**/platform/logging",
-    "**/platform/logging/**",
-    "**/platform/config",
-    "**/platform/config/**",
-  ],
-  message: "application code must not import platform/http, platform/logging or platform/config.",
-};
-
-const platformLayer = {
-  group: ["**/platform", "**/platform/**"],
-  message: "domain code must not import from platform.",
-};
-
-const configLayer = {
-  group: ["**/platform/config", "**/platform/config/**"],
-  message: "modules must not import platform/config; receive values through deps.",
-};
-
-const infraFromHttp = {
-  group: ["**/infra", "**/infra/**"],
-  message: "http code must not import from infra; go through the use cases.",
-};
-
-const modulesFromInfrastructure = {
-  group: ["**/modules", "**/modules/**"],
-  message: "platform and shared must not import modules; the composition root wires them.",
-};
-
-const innerLayer = {
-  group: ["**/application", "**/application/**"],
-  message: "domain code must not import from application.",
-};
-
-/** Wildcards also cover subpaths and sibling packages (e.g. `fastify-plugin`). */
-const vendorPackages = {
-  group: [
-    "fastify",
-    "fastify/**",
-    "fastify-*",
-    "@fastify/*",
-    "@prisma/*",
-    "pg",
-    "pg/**",
-    "pg-*",
-    "zod",
-    "zod/**",
-  ],
-  message:
-    "fastify, prisma, pg and zod packages belong in http or infra, not in application/domain.",
-};
-
-// --- 3. Rule builders -------------------------------------------------------
-
-/**
- * ESLint does not merge a rule's options across configs that match the same file (the last one
- * wins), so each layer below repeats every pattern that applies to it. The typescript-eslint
- * version of the rule is used because it supports `allowTypeImports` per pattern.
- */
-const restrict = (patterns) => ({
-  "no-restricted-imports": "off",
-  "@typescript-eslint/no-restricted-imports": ["error", { patterns }],
-});
-
-const otherModules = (name) =>
-  modules
-    .filter((other) => other !== name)
-    .flatMap((other) => [anotherModuleInternals(other), anotherModuleIndex(other)]);
-
-/** domain/ takes nothing from another module, not even types. */
-const otherModulesAtAll = (name) => modules.filter((other) => other !== name).map(anotherModule);
-
-/** Per module, from least to most strict: whole module, http/, application/, domain/. */
-const moduleBoundaries = modules.flatMap((name) => {
-  const others = otherModules(name);
-  return [
-    {
-      files: [`src/modules/${name}/**/*.ts`],
-      rules: restrict([...others, configLayer]),
-    },
-    {
-      files: [`src/modules/${name}/http/**/*.ts`],
-      rules: restrict([...others, configLayer, infraFromHttp]),
-    },
-    {
-      files: [`src/modules/${name}/application/**/*.ts`],
-      rules: restrict([...others, httpLayer, platformAdapters, vendorPackages]),
-    },
-    {
-      files: [`src/modules/${name}/domain/**/*.ts`],
-      rules: restrict([
-        ...otherModulesAtAll(name),
-        httpLayer,
-        infraLayer,
-        platformLayer,
-        innerLayer,
-        vendorPackages,
-      ]),
-    },
-  ];
-});
-
-const outsideModulesBoundary = {
-  files: ["src/app.ts", "src/main.ts"],
-  rules: restrict(modules.map(internalsOf)),
-};
-
-/** Tests may also import a module's `domain/`: pure code, unit-tested without the database. */
-const testsBoundary = {
-  files: ["tests/**/*.ts"],
-  rules: restrict(
-    modules.map((name) => ({
-      // `domain` itself too: gitignore patterns cannot re-include files of an excluded dir.
-      group: [
-        `**/${name}/**`,
-        `!**/${name}/index.js`,
-        `!**/${name}/domain`,
-        `!**/${name}/domain/**`,
-      ],
-      message: `Tests import ${name} only through its public entry point (index.ts) or its domain/.`,
-    })),
-  ),
-};
-
-const infrastructureBoundary = {
-  files: ["src/platform/**/*.ts", "src/shared/**/*.ts"],
-  rules: restrict([modulesFromInfrastructure]),
-};
-
-// --- 4. Table ownership -----------------------------------------------------
+// --- 2. Table ownership -----------------------------------------------------
 // Only the infra/ of the module whose prisma/schema/<module>.prisma declares a model may use its
-// delegate (`prisma.book`, `tx.book`, `this.prisma.book`, `db.client().book`). Tests are exempt to delete their rows.
+// delegate (`prisma.book`, `tx.book`, `this.prisma.book`, `db.client().book`). Tests are exempt.
 
-const schemaDir = `${import.meta.dirname}/prisma/schema`;
+const modules = readdirSync(`${import.meta.dirname}/src/modules`, { withFileTypes: true })
+  .filter((entry) => entry.isDirectory())
+  .map((entry) => entry.name);
 
-/** Models owned by each module, read from its schema file (`base.prisma` has none). */
-const modelsByModule = Object.fromEntries(
-  modules.map((name) => {
-    let schema = "";
-    try {
-      schema = readFileSync(`${schemaDir}/${name}.prisma`, "utf8");
-    } catch {
-      // A module without tables has no schema file.
-    }
-    return [name, [...schema.matchAll(/^model\s+(\w+)/gm)].map((match) => match[1])];
-  }),
-);
-
-/** `Book` -> `book`: the property name on the Prisma client. */
-const delegateName = (model) => model.charAt(0).toLowerCase() + model.slice(1);
+/** Models owned by each module, read from its schema file (a module without tables has none). */
+const modelsOf = (name) => {
+  let schema = "";
+  try {
+    schema = readFileSync(`${import.meta.dirname}/prisma/schema/${name}.prisma`, "utf8");
+  } catch {
+    // No schema file: no tables.
+  }
+  return [...schema.matchAll(/^model\s+(\w+)/gm)].map((match) => match[1]);
+};
 
 const clientNames = "/^(prisma|tx|db|client)$/";
 const clientAccessors = "/^(client|transactionClient)$/";
 
-/** Selector for `<client>.<delegate>`, `this.<client>.<delegate>` and `db.client().<delegate>`. */
+/** `Book` -> `prisma.book`, `this.prisma.book` or `db.client().book`. */
 const touchesTable = (model) => ({
-  selector: `MemberExpression[property.name='${delegateName(model)}']:matches([object.name=${clientNames}], [object.property.name=${clientNames}], [object.callee.property.name=${clientAccessors}])`,
+  selector: `MemberExpression[property.name='${model.charAt(0).toLowerCase() + model.slice(1)}']:matches([object.name=${clientNames}], [object.property.name=${clientNames}], [object.callee.property.name=${clientAccessors}])`,
   message: `Table ${model} belongs to another module; use that module's public API.`,
 });
 
@@ -220,23 +123,17 @@ const restrictTables = (models) => ({
   "no-restricted-syntax": models.length === 0 ? "off" : ["error", ...models.map(touchesTable)],
 });
 
-const allModels = Object.values(modelsByModule).flat();
-
 const tableOwnership = [
   // Default: nobody touches any table...
-  { files: ["src/**/*.ts"], rules: restrictTables(allModels) },
+  { files: ["src/**/*.ts"], rules: restrictTables(modules.flatMap(modelsOf)) },
   // ...except a module's infra, which may use its own tables.
   ...modules.map((name) => ({
     files: [`src/modules/${name}/infra/**/*.ts`],
-    rules: restrictTables(
-      Object.entries(modelsByModule)
-        .filter(([owner]) => owner !== name)
-        .flatMap(([, models]) => models),
-    ),
+    rules: restrictTables(modules.filter((other) => other !== name).flatMap(modelsOf)),
   })),
 ];
 
-// --- 5. Base config ---------------------------------------------------------
+// --- 3. Base config ---------------------------------------------------------
 
 const ignores = {
   ignores: ["dist/**", "node_modules/**", "coverage/**", "**/*.d.ts"],
@@ -271,16 +168,11 @@ const typescriptProject = {
   },
 };
 
-// --- 6. Export: general → specific -----------------------------------------
-
 export default [
   ignores,
   js.configs.recommended,
   ...typescriptPresets,
   typescriptProject,
-  outsideModulesBoundary,
-  testsBoundary,
-  infrastructureBoundary,
-  ...moduleBoundaries,
+  architecture,
   ...tableOwnership,
 ];

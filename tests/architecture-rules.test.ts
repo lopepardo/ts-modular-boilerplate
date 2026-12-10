@@ -1,4 +1,5 @@
 import { existsSync, readdirSync, readFileSync } from "node:fs";
+import { dirname, relative } from "node:path";
 import { ESLint } from "eslint";
 import tseslint from "typescript-eslint";
 import { describe, expect, it } from "vitest";
@@ -15,11 +16,9 @@ const eslint = new ESLint({
   ],
 });
 
-const violations = async (filePath: string, code: string) => {
+const messagesOf = async (ruleId: string, filePath: string, code: string) => {
   const [result] = await eslint.lintText(code, { filePath });
-  return (result?.messages ?? []).filter(
-    (m) => m.ruleId === "@typescript-eslint/no-restricted-imports",
-  );
+  return (result?.messages ?? []).filter((m) => m.ruleId === ruleId);
 };
 
 // The rules are module-agnostic, so the tests are too: they use whichever
@@ -27,111 +26,140 @@ const violations = async (filePath: string, code: string) => {
 const modules = readdirSync("src/modules", { withFileTypes: true })
   .filter((entry) => entry.isDirectory())
   .map((entry) => entry.name);
-const [subject = "none", other] = modules;
+const [subject = "none", other = "none"] = modules;
 
-const at = (layer: string) => `src/modules/${subject}/${layer}/x.ts`;
+/** The linted file may be imaginary, but every import must resolve: the rules classify its target. */
+const at = (layer: string, name = subject) => `src/modules/${name}/${layer}/x.ts`;
+const fileIn = (layer: string, name = subject) => {
+  const dir = `src/modules/${name}/${layer}`;
+  const files = existsSync(dir) ? readdirSync(dir, { recursive: true, encoding: "utf8" }) : [];
+  return `${dir}/${files.find((file) => file.endsWith(".ts")) ?? "missing.ts"}`;
+};
+const indexOf = (name: string) => `src/modules/${name}/index.ts`;
 const app = at("application");
 const domain = at("domain");
 const http = at("http");
 const infra = at("infra");
 const platform = "src/platform/http/x.ts";
 const shared = "src/shared/x.ts";
+const test = "tests/x.test.ts";
+const env = "src/platform/config/env.ts";
+const transaction = "src/platform/db/database.ts";
+
+/** `import <clause> from "<relative path>.js"`, as the code writes it. */
+const importOf = (from: string, to: string, clause = "{ x }") => {
+  const path = relative(dirname(from), to).replace(/\.ts$/, ".js");
+  return `import ${clause} from "${path.startsWith(".") ? path : `./${path}`}";`;
+};
+const violations = (from: string, to: string, clause?: string) =>
+  messagesOf("boundaries/dependencies", from, importOf(from, to, clause));
 
 describe.skipIf(modules.length === 0)("module boundary rules", () => {
   it.each([
-    [app, 'import { x } from "../../../platform/http/errorMapper.js";'],
-    [app, 'import { env } from "../../../platform/config/env.js";'],
-    [app, 'import { x } from "../http/routes.js";'],
-    [app, 'import Fastify from "fastify";'],
-    [app, 'import { z } from "zod";'],
-    [domain, 'import { x } from "../infra/repo.js";'],
-    [domain, 'import { x } from "../application/useCases/x.js";'],
-    [http, 'import { x } from "../infra/repo.js";'],
-    [http, 'import { env } from "../../../platform/config/env.js";'],
-    [infra, 'import { env } from "../../../platform/config/env.js";'],
-    [platform, `import { x } from "../../modules/${subject}/index.js";`],
-    [platform, `import { x } from "../../modules/${subject}/infra/repo.js";`],
-    [shared, `import { x } from "../modules/${subject}/domain/x.js";`],
-  ])("rejects %s -> %s", async (file, code) => {
-    expect(await violations(file, code)).not.toHaveLength(0);
+    [app, "src/platform/http/errorMapper.ts"],
+    [app, env],
+    [app, "src/platform/db/client.ts"],
+    [app, fileIn("http")],
+    [domain, fileIn("infra")],
+    [domain, fileIn("application")],
+    [domain, transaction],
+    [http, fileIn("infra")],
+    [http, env],
+    [infra, env],
+    [platform, indexOf(subject)],
+    [platform, fileIn("infra")],
+    [shared, fileIn("domain")],
+    [shared, transaction],
+  ])("rejects %s -> %s", async (from, to) => {
+    expect(await violations(from, to)).not.toHaveLength(0);
   });
 
   it.each([
-    [app, 'import { x } from "../domain/x.js";'],
-    [app, 'import { x } from "../infra/repo.js";'],
-    [app, 'import { db } from "../../../platform/db/database.js";'],
-    [http, 'import { x } from "../application/useCases/x.js";'],
-    [infra, 'import { x } from "../../../platform/db/client.js";'],
-    [platform, 'import { x } from "../../shared/errors.js";'],
-  ])("allows %s -> %s", async (file, code) => {
-    expect(await violations(file, code)).toHaveLength(0);
+    [app, fileIn("domain")],
+    [app, fileIn("infra")],
+    [app, transaction],
+    [http, fileIn("application")],
+    [http, fileIn("domain")],
+    [infra, "src/platform/db/client.ts"],
+    [domain, "src/shared/errors.ts"],
+    [platform, "src/shared/errors.ts"],
+  ])("allows %s -> %s", async (from, to) => {
+    expect(await violations(from, to)).toHaveLength(0);
   });
 
-  describe.skipIf(other === undefined)("between modules", () => {
-    it.each(["application", "domain", "http", "infra"])(
+  it.each([
+    [app, "fastify"],
+    [app, "zod"],
+    [app, "@prisma/client"],
+    [app, "pg"],
+    [domain, "zod"],
+  ])("rejects %s -> package %s", async (from, name) => {
+    const code = `import x from "${name}";`;
+    expect(await messagesOf("boundaries/dependencies", from, code)).not.toHaveLength(0);
+  });
+
+  it("rejects a file outside every known folder", async () => {
+    expect(await messagesOf("boundaries/no-unknown-files", "src/misc/x.ts", "")).not.toHaveLength(
+      0,
+    );
+  });
+
+  describe.skipIf(modules.length < 2)("between modules", () => {
+    const layers = ["application", "http", "infra"];
+
+    it.each([...layers, "domain"])(
       "rejects %s importing another module's index at runtime",
       async (layer) => {
-        const code = `import { x } from "../../${other}/index.js";`;
-        expect(await violations(at(layer), code)).not.toHaveLength(0);
+        expect(await violations(at(layer), indexOf(other))).not.toHaveLength(0);
       },
     );
 
-    it.each(["application", "http", "infra"])(
-      "allows %s importing a type from another module's index",
-      async (layer) => {
-        const typeOnly = `import type { X } from "../../${other}/index.js";`;
-        const inline = `import { type X } from "../../${other}/index.js";`;
-        expect(await violations(at(layer), typeOnly)).toHaveLength(0);
-        expect(await violations(at(layer), inline)).toHaveLength(0);
-      },
-    );
+    it.each(layers)("allows %s importing a type from another module's index", async (layer) => {
+      expect(await violations(at(layer), indexOf(other), "type { X }")).toHaveLength(0);
+    });
+
+    it("lets index.ts import a type from another module's index, not a value", async () => {
+      expect(await violations(indexOf(subject), indexOf(other), "type { X }")).toHaveLength(0);
+      expect(await violations(indexOf(subject), indexOf(other))).not.toHaveLength(0);
+    });
+
+    // Under verbatimModuleSyntax `import { type X }` compiles to `import {}`: it loads the module.
+    it("rejects an inline type import, which still loads the module", async () => {
+      expect(await violations(app, indexOf(other), "{ type X }")).not.toHaveLength(0);
+    });
 
     it("rejects domain importing even a type from another module", async () => {
-      const code = `import type { X } from "../../${other}/index.js";`;
-      expect(await violations(domain, code)).not.toHaveLength(0);
+      expect(await violations(domain, indexOf(other), "type { X }")).not.toHaveLength(0);
     });
 
-    it("rejects importing a type from another module's internals", async () => {
-      const code = `import type { X } from "../../${other}/domain/x.js";`;
-      for (const layer of ["application", "http", "infra"]) {
-        expect(await violations(at(layer), code)).not.toHaveLength(0);
+    it.each(layers)("rejects %s importing another module's internals", async (layer) => {
+      for (const target of [...layers, "domain"]) {
+        expect(await violations(at(layer), fileIn(target, other), "type { X }")).not.toHaveLength(
+          0,
+        );
       }
-    });
-
-    it("rejects importing another module's internals", async () => {
-      const code = `import { x } from "../../${other}/domain/x.js";`;
-      expect(await violations(http, code)).not.toHaveLength(0);
     });
 
     it("lets tests import a module's index and domain, but not its other internals", async () => {
-      const test = `tests/x.test.ts`;
-      const index = `import { x } from "../src/modules/${other}/index.js";`;
-      const domainCode = `import { x } from "../src/modules/${other}/domain/x.js";`;
-      expect(await violations(test, index)).toHaveLength(0);
-      expect(await violations(test, domainCode)).toHaveLength(0);
-      for (const layer of ["application", "http", "infra"]) {
-        const code = `import { x } from "../src/modules/${other}/${layer}/x.js";`;
-        expect(await violations(test, code)).not.toHaveLength(0);
+      expect(await violations(test, indexOf(other))).toHaveLength(0);
+      expect(await violations(test, fileIn("domain", other))).toHaveLength(0);
+      for (const layer of layers) {
+        expect(await violations(test, fileIn(layer, other))).not.toHaveLength(0);
       }
     });
 
-    it("still lets the composition root import a module's index only", async () => {
-      const index = `import { x } from "./modules/${other}/index.js";`;
-      const internals = `import { x } from "./modules/${other}/infra/x.js";`;
-      expect(await violations("src/app.ts", index)).toHaveLength(0);
-      const domainCode = `import { x } from "./modules/${other}/domain/x.js";`;
-      expect(await violations("src/app.ts", internals)).not.toHaveLength(0);
-      expect(await violations("src/app.ts", domainCode)).not.toHaveLength(0);
+    it("lets the composition root import a module's index only", async () => {
+      expect(await violations("src/app.ts", indexOf(other))).toHaveLength(0);
+      expect(await violations("src/app.ts", fileIn("infra", other))).not.toHaveLength(0);
+      expect(await violations("src/app.ts", fileIn("domain", other))).not.toHaveLength(0);
     });
   });
 });
 
 // Table ownership: only the infra/ of the module whose prisma/schema/<module>.prisma declares a
 // model may use its delegate. Like the rules, the tests read the models from the schema files.
-const tableViolations = async (filePath: string, code: string) => {
-  const [result] = await eslint.lintText(code, { filePath });
-  return (result?.messages ?? []).filter((m) => m.ruleId === "no-restricted-syntax");
-};
+const tableViolations = (filePath: string, code: string) =>
+  messagesOf("no-restricted-syntax", filePath, code);
 
 const modelsOf = (name: string) => {
   const file = `prisma/schema/${name}.prisma`;
