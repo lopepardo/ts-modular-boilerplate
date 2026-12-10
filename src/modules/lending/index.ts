@@ -1,32 +1,31 @@
 import type { FastifyPluginAsync } from "fastify";
 
-import type { LendingDeps } from "./application/deps.js";
-import { borrowBookUseCase } from "./application/useCases/borrowBook.js";
-import { getLoanUseCase } from "./application/useCases/getLoan.js";
-import { listLoansUseCase } from "./application/useCases/listLoans.js";
-import { returnLoanUseCase } from "./application/useCases/returnLoan.js";
+import type { Db } from "../../platform/db/database.js";
+import type { Clock } from "../../shared/clock.js";
+import type { IdGenerator } from "../../shared/ids.js";
+import type { CatalogModule } from "../catalog/index.js";
+import { createLendingUseCases } from "./application/lendingUseCases.js";
 import { loanRoutes } from "./http/routes.js";
+import { createLoanRepository } from "./infra/loanRepository.js";
 
 /*
- * Public surface, used only by app.ts and tests (modules never import each other).
- * Lending reaches catalog through the `BookCatalog` port, adapted in app.ts.
+ * Public surface, used by app.ts and tests; other modules may only `import type` from here.
+ * Lending reaches catalog through its public API (a type-only import), wired in app.ts.
  */
-export type { BookAvailability, BookCatalog } from "./application/ports/bookCatalog.js";
-export { createPrismaLoanRepository } from "./infra/prismaLoanRepository.js";
 
 /** No other module consumes lending yet: expose a use case here when one does. */
 export type LendingModule = {
   routes: FastifyPluginAsync;
 };
 
-export const createLendingModule = (deps: LendingDeps): LendingModule => {
+export const createLendingModule = (deps: {
+  db: Db;
+  generateId: IdGenerator;
+  clock: Clock;
+  catalog: Pick<CatalogModule, "getBookStatus">;
+}): LendingModule => {
+  const useCases = createLendingUseCases({ ...deps, loans: createLoanRepository(deps.db) });
   return {
-    routes: loanRoutes({
-      borrowBook: borrowBookUseCase(deps),
-      returnLoan: returnLoanUseCase(deps),
-      getLoan: getLoanUseCase(deps),
-      listLoans: listLoansUseCase(deps),
-      clock: deps.clock,
-    }),
+    routes: loanRoutes({ useCases, clock: deps.clock }),
   };
 };

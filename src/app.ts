@@ -6,7 +6,7 @@ import { systemClock, type Clock } from "./shared/clock.js";
 import { uuidGenerator, type IdGenerator } from "./shared/ids.js";
 
 import { createCatalogModule } from "./modules/catalog/index.js";
-import { createLendingModule, createPrismaLoanRepository } from "./modules/lending/index.js";
+import { createLendingModule } from "./modules/lending/index.js";
 
 export type AppDeps = {
   config: ServerConfig;
@@ -27,13 +27,7 @@ export const buildApp = async (deps: AppDeps) => {
   const catalog = createCatalogModule({ db, generateId });
   await app.register(catalog.routes, { prefix: "/books" });
 
-  const lending = createLendingModule({
-    generateId,
-    clock,
-    repository: createPrismaLoanRepository(prisma),
-    /* lending's port, satisfied by catalog's public API */
-    bookCatalog: { getBookStatus: catalog.getBookStatus },
-  });
+  const lending = createLendingModule({ db, generateId, clock, catalog });
   await app.register(lending.routes, { prefix: "/loans" });
 
   return app;
